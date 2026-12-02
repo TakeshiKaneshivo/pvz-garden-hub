@@ -379,6 +379,7 @@ import {
   applyAudioVolumes,
   installAudioResumeListeners,
   installWebAudioGainHook,
+  installWebAudioPlaybackShim,
 } from '../lib/audio-adapter';
 import {
   canUsePageFullscreen,
@@ -774,6 +775,7 @@ onMounted(async () => {
 
     // Install iOS Safari audio hooks BEFORE callMain
     installWebAudioGainHook();
+    installWebAudioPlaybackShim(() => engineModule);
     cleanupAudio = installAudioResumeListeners(() => engineModule);
 
     await hydrateDefaultLanguageFromServer();

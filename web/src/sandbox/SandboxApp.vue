@@ -366,6 +366,7 @@ import {
   applyAudioVolumes,
   installAudioResumeListeners,
   installWebAudioGainHook,
+  installWebAudioPlaybackShim,
 } from '../lib/audio-adapter';
 import {
   canUsePageFullscreen,
@@ -504,6 +505,7 @@ onMounted(async () => {
 
   try {
     installWebAudioGainHook();
+    installWebAudioPlaybackShim(() => engineModule);
     cleanupAudio = installAudioResumeListeners(() => engineModule);
 
     await hydrateDefaultLanguageFromServer();

@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import type { PvzAudioBridgeDiagnostics } from './audio-adapter';
 import type { LangCode } from './prefs';
 
 export interface AssetsManifest {
@@ -38,6 +39,7 @@ export interface PvzModule {
     audioContext?: AudioContext & { state: AudioContextState | 'interrupted' };
     audio_playback?: {
       scriptProcessorNode?: ScriptProcessorNode;
+      __pvzAudioBridge?: PvzAudioBridgeDiagnostics;
     };
   };
   wasmSoftKeyboardState?: { active?: boolean };
