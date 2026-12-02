@@ -2,6 +2,9 @@
 from pathlib import Path
 import sys
 
+if len(sys.argv) < 2:
+    sys.exit(f"Usage: {sys.argv[0]} <upstream-pvz-portable-dir>")
+
 upstream = Path(sys.argv[1])
 source = upstream / "src" / "LawnApp.cpp"
 text = source.read_text(encoding="utf-8")
@@ -264,3 +267,91 @@ int GardenEditorFuseNative(Board* board, int col, int row, SeedType incoming)
 }
 """
 board_path.write_text(board, encoding="utf-8")
+
+# Patch ChallengeScreen.cpp: expose all 5 Survival Endless modes, fix swapped
+# endless card labels, and allow full-unlock mode to enter all challenges.
+challenge_path = upstream / "src" / "Lawn" / "Widget" / "ChallengeScreen.cpp"
+challenge = challenge_path.read_text(encoding="utf-8")
+challenge = editor_patch(
+    challenge,
+    """\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_1, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 0, .mChallengeName = "[SURVIVAL_DAY_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_2, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 1, .mChallengeName = "[SURVIVAL_NIGHT_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_3, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 2, .mChallengeName = "[SURVIVAL_POOL_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_4, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 2, .mChallengeName = "[SURVIVAL_FOG_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_5, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_LIMBO, .mRow = 3, .mCol = 3, .mChallengeName = "[SURVIVAL_ROOF_ENDLESS]" },""",
+    """\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_1, .mChallengeIconIndex = 5, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 0, .mChallengeName = "[SURVIVAL_DAY_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_2, .mChallengeIconIndex = 6, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 1, .mChallengeName = "[SURVIVAL_NIGHT_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_3, .mChallengeIconIndex = 10, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 2, .mChallengeName = "[SURVIVAL_POOL_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_4, .mChallengeIconIndex = 8, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 3, .mChallengeName = "[SURVIVAL_FOG_ENDLESS]" },
+\t{ .mChallengeMode = GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_5, .mChallengeIconIndex = 9, .mPage = ChallengePage::CHALLENGE_PAGE_SURVIVAL, .mRow = 2, .mCol = 4, .mChallengeName = "[SURVIVAL_ROOF_ENDLESS]" },""",
+)
+challenge = editor_patch(
+    challenge,
+    "int ChallengeScreen::MoreTrophiesNeeded(int theChallengeIndex)\n{",
+    "extern bool PvzFullUnlockModeEnabled();\n\nint ChallengeScreen::MoreTrophiesNeeded(int theChallengeIndex)\n{\n\tif (PvzFullUnlockModeEnabled()) return 0;",
+)
+challenge = editor_patch(
+    challenge,
+    "int ChallengeScreen::AccomplishmentsNeeded(int theChallengeIndex)\n{",
+    "int ChallengeScreen::AccomplishmentsNeeded(int theChallengeIndex)\n{\n\tif (PvzFullUnlockModeEnabled()) return 0;",
+)
+challenge = editor_patch(
+    challenge,
+    """\t\t\t\telse if (mApp->IsEndlessScaryPotter(aDef.mChallengeMode) || mApp->IsEndlessIZombie(aDef.mChallengeMode))
+\t\t\t\t{
+\t\t\t\t\tstd::string aAchievement = mApp->Pluralize(aRecord, "[ONE_FLAG]", "[COUNT_FLAGS]");
+\t\t\t\t\tPvzpDrawString(g, aAchievement, aPosX + 48, aPosY + 48, Sexy::FONT_CONTINUUMBOLD14OUTLINE, Color::White, DS_ALIGN_CENTER);
+\t\t\t\t\tPvzpDrawString(g, aAchievement, aPosX + 48, aPosY + 48, Sexy::FONT_CONTINUUMBOLD14, Color(255, 0, 0), DS_ALIGN_CENTER);
+\t\t\t\t}
+\t\t\t\telse if (mApp->IsSurvivalEndless(aDef.mChallengeMode))
+\t\t\t\t{
+\t\t\t\t\tstd::string aAchievement = PvzpReplaceNumberString("[LONGEST_STREAK]", "{STREAK}", aRecord);
+\t\t\t\t\tRect aRect(aPosX, aPosY + 15, 96, 200);
+\t\t\t\t\tPvzpDrawStringWrapped(g, aAchievement, aRect, Sexy::FONT_CONTINUUMBOLD14OUTLINE, Color::White, DS_ALIGN_CENTER);
+\t\t\t\t\tPvzpDrawStringWrapped(g, aAchievement, aRect, Sexy::FONT_CONTINUUMBOLD14, Color(255, 0, 0), DS_ALIGN_CENTER);
+\t\t\t\t}""",
+    """\t\t\t\telse if (mApp->IsSurvivalEndless(aDef.mChallengeMode))
+\t\t\t\t{
+\t\t\t\t\tstd::string aAchievement = mApp->Pluralize(aRecord, "[ONE_FLAG]", "[COUNT_FLAGS]");
+\t\t\t\t\tPvzpDrawString(g, aAchievement, aPosX + 48, aPosY + 48, Sexy::FONT_CONTINUUMBOLD14OUTLINE, Color::White, DS_ALIGN_CENTER);
+\t\t\t\t\tPvzpDrawString(g, aAchievement, aPosX + 48, aPosY + 48, Sexy::FONT_CONTINUUMBOLD14, Color(255, 0, 0), DS_ALIGN_CENTER);
+\t\t\t\t}
+\t\t\t\telse if (mApp->IsEndlessScaryPotter(aDef.mChallengeMode) || mApp->IsEndlessIZombie(aDef.mChallengeMode))
+\t\t\t\t{
+\t\t\t\t\tstd::string aAchievement = PvzpReplaceNumberString("[LONGEST_STREAK]", "{STREAK}", aRecord);
+\t\t\t\t\tRect aRect(aPosX, aPosY + 15, 96, 200);
+\t\t\t\t\tPvzpDrawStringWrapped(g, aAchievement, aRect, Sexy::FONT_CONTINUUMBOLD14OUTLINE, Color::White, DS_ALIGN_CENTER);
+\t\t\t\t\tPvzpDrawStringWrapped(g, aAchievement, aRect, Sexy::FONT_CONTINUUMBOLD14, Color(255, 0, 0), DS_ALIGN_CENTER);
+\t\t\t\t}""",
+)
+challenge_path.write_text(challenge, encoding="utf-8")
+
+# Patch AchievementsScreen.cpp: skip retroactive unlock-based achievements in full-unlock mode.
+achievements_path = upstream / "src" / "Lawn" / "Widget" / "AchievementsScreen.cpp"
+achievements = achievements_path.read_text(encoding="utf-8")
+achievements = editor_patch(
+    achievements,
+    "void ReportAchievement::AchievementInitForPlayer(LawnApp* theApp) {",
+    "extern bool PvzFullUnlockModeEnabled();\n\nvoid ReportAchievement::AchievementInitForPlayer(LawnApp* theApp) {\n\tif (PvzFullUnlockModeEnabled())\n\t\treturn;",
+)
+achievements_path.write_text(achievements, encoding="utf-8")
+
+# Patch GameSelector.cpp: disable WoodSign2 local user switcher in cloud mode.
+selector_path = upstream / "src" / "Lawn" / "Widget" / "GameSelector.cpp"
+selector = selector_path.read_text(encoding="utf-8")
+selector = editor_patch(
+    selector,
+    "static float gFlowerCenter[3][2] =",
+    "extern bool PvzCloudModeEnabled();\n\nstatic float gFlowerCenter[3][2] =",
+)
+selector = editor_patch(
+    selector,
+    "\t\t\tmChangeUserButton->mMouseVisible = true;",
+    "\t\t\tmChangeUserButton->mMouseVisible = !PvzCloudModeEnabled();",
+)
+selector = editor_patch(
+    selector,
+    "\tcase GameSelector::GameSelector_ChangeUser:\n\t\tmApp->DoUserDialog();\n\t\tbreak;",
+    "\tcase GameSelector::GameSelector_ChangeUser:\n\t\tif (!PvzCloudModeEnabled())\n\t\t\tmApp->DoUserDialog();\n\t\tbreak;",
+)
+selector_path.write_text(selector, encoding="utf-8")

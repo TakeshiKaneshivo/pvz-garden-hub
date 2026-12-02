@@ -10,9 +10,38 @@ static int gardenSandboxStartLevel = 1;
 
 static bool gardenFusion = false;
 
+static bool pvzOfficialMode = false;
+static bool pvzFullUnlockMode = false;
+static bool pvzCloudMode = false;
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzOfficialModeEnable()
+{
+    if (gLawnApp || gardenSandbox) return 0;
+    pvzOfficialMode = true;
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzFullUnlockModeEnable()
+{
+    if (gLawnApp || gardenSandbox) return 0;
+    pvzFullUnlockMode = true;
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzCloudModeEnable()
+{
+    if (gLawnApp || gardenSandbox) return 0;
+    pvzCloudMode = true;
+    return 1;
+}
+
+bool PvzFullUnlockModeEnabled() { return pvzFullUnlockMode; }
+bool PvzCloudModeEnabled() { return pvzCloudMode; }
+
 // Only the isolated mod session may activate this feature, before the engine starts.
 extern "C" EMSCRIPTEN_KEEPALIVE int gardenFusionEnable()
 {
+    if (pvzOfficialMode) return 0;
     if (gLawnApp || !gardenSandbox) return 0;
     gardenFusion = true;
     return 1;
@@ -24,6 +53,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int gardenFusionActive() { return GardenFusionEn
 
 extern "C" EMSCRIPTEN_KEEPALIVE int gardenSandboxEnable(int level)
 {
+    if (pvzOfficialMode) return 0;
     if (gLawnApp || level < 1 || level > 50) return 0;
     gardenSandbox = true;
     gardenSandboxStartLevel = level;
@@ -56,7 +86,7 @@ static void GardenInitializeSandbox(LawnApp* app)
         STORE_ITEM_ROOF_CLEANER, STORE_ITEM_PHONOGRAPH,
         STORE_ITEM_GARDENING_GLOVE, STORE_ITEM_MUSHROOM_GARDEN,
         STORE_ITEM_WHEEL_BARROW, STORE_ITEM_AQUARIUM_GARDEN,
-        STORE_ITEM_TREE_OF_WISDOM
+        STORE_ITEM_TREE_OF_WISDOM, STORE_ITEM_FIRSTAID
     };
     for (auto item : unlocks) profile->mPurchases[item] = 1;
     profile->mPurchases[STORE_ITEM_PACKET_UPGRADE] = 4;
@@ -65,10 +95,11 @@ static void GardenInitializeSandbox(LawnApp* app)
         profile->mPurchases[item] = PURCHASE_COUNT_OFFSET + 5;
     // Same unlock-record convention as upstream's Full Unlock preview profile.
     for (int i = 1; i <= 100; ++i) {
-        if (i != static_cast<int>(GameMode::GAMEMODE_TREE_OF_WISDOM) &&
-            i != static_cast<int>(GameMode::GAMEMODE_SCARY_POTTER_ENDLESS) &&
-            i != static_cast<int>(GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_ENDLESS) &&
-            i != static_cast<int>(GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_3))
+        const auto mode = static_cast<GameMode>(i);
+        if (mode != GameMode::GAMEMODE_TREE_OF_WISDOM &&
+            mode != GameMode::GAMEMODE_SCARY_POTTER_ENDLESS &&
+            mode != GameMode::GAMEMODE_PUZZLE_I_ZOMBIE_ENDLESS &&
+            !LawnApp::IsSurvivalEndless(mode))
             profile->mChallengeRecords[i - 1] = 20;
     }
     profile->mChallengeRecords[static_cast<int>(GameMode::GAMEMODE_TREE_OF_WISDOM) - 1] = 1;
@@ -449,6 +480,7 @@ static void GardenTick()
 
 extern "C" EMSCRIPTEN_KEEPALIVE int gardenState(int field)
 {
+    if (pvzOfficialMode) return -1;
     Board* board = GardenBoard();
     if (!board) return -1;
     switch (field) {
@@ -466,6 +498,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int gardenState(int field)
 
 extern "C" EMSCRIPTEN_KEEPALIVE int gardenChange(int field, int value)
 {
+    if (pvzOfficialMode) return 0;
     Board* board = GardenBoard();
     if (!board) return 0;
     switch (field) {
@@ -507,5 +540,50 @@ extern "C" EMSCRIPTEN_KEEPALIVE int gardenChange(int field, int value)
             break;
         default: return 0;
     }
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzAdapterSaveNow(int willExit)
+{
+    if (!gLawnApp || !gLawnApp->mPlayerInfo) return 0;
+    if (gLawnApp->mBoard && gLawnApp->mBoard->NeedSaveGame()) {
+        if (gLawnApp->mBoard->mBoardFadeOutCounter > 0 && !willExit) return 2;
+        bool wasMusicPaused = gLawnApp->mMusic && gLawnApp->mMusic->mPaused;
+        bool wasBoardPaused = gLawnApp->mBoard->mPaused;
+        gLawnApp->mBoard->TryToSaveGame();
+        if (!willExit && !wasBoardPaused && !wasMusicPaused && gLawnApp->mMusic)
+            gLawnApp->mMusic->GameMusicPause(false);
+    }
+    gLawnApp->mPlayerInfo->SaveDetails();
+    if (gLawnApp->mProfileMgr) gLawnApp->mProfileMgr->Save();
+    return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzAdapterGetState(int field)
+{
+    if (!gLawnApp) return -1;
+    switch (field) {
+        case 0: return int(gLawnApp->mGameMode);
+        case 1: return int(gLawnApp->mGameScene);
+        case 2: return gLawnApp->mBoard ? 1 : 0;
+        case 3: return gLawnApp->mPlayerInfo ? gLawnApp->mPlayerInfo->mLevel : -1;
+        case 4: return (gLawnApp->mBoard && gLawnApp->mBoard->mChallenge) ? gLawnApp->mBoard->mChallenge->mSurvivalStage : -1;
+        case 5: return gLawnApp->mBoard ? gLawnApp->mBoard->mCurrentWave : -1;
+        case 6: return (gLawnApp->mBoard && gLawnApp->mBoard->mChallenge && gLawnApp->IsSurvivalEndless(gLawnApp->mGameMode))
+            ? gLawnApp->mBoard->GetSurvivalFlagsCompleted() : -1;
+        case 7: return gLawnApp->mBoard ? gLawnApp->mBoard->mBoardFadeOutCounter : -1;
+        case 8: return (gLawnApp->mBoard && gLawnApp->mBoard->NeedSaveGame()) ? 1 : 0;
+        default: return -1;
+    }
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzSetVolume(int musicPct, int sfxPct)
+{
+    if (!gLawnApp) return 0;
+    const double musicVol = std::clamp(musicPct, 0, 100) / 100.0;
+    const double sfxVol = (std::clamp(sfxPct, 0, 100) / 100.0) * 0.65;
+    gLawnApp->SetMusicVolume(musicVol);
+    gLawnApp->SetSfxVolume(sfxVol);
+    if (gLawnApp->mSoundSystem) gLawnApp->mSoundSystem->RehookupSoundWithMusicVolume();
     return 1;
 }
