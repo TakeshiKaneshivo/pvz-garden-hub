@@ -81,10 +81,12 @@ npm start
 | `DATA_DIR` | `./data` | `/data` | SQLite 数据库和存档快照 |
 | `STATIC_DIR` | `../web/dist` | `/app/web/dist` | 构建后的前端 |
 | `ASSETS_DIR` | `../dist-assets` | `/app/dist-assets` | 游戏资源包和资源清单 |
-| `DEFAULT_LANG` | `zh` | `zh` | 界面和游戏的默认语言，可设为 `zh` 或 `en` |
+| `DEFAULT_LANG` | `en` | `en` | 界面和游戏的默认语言，设为 `zh` 可默认使用简体中文 |
 | `COOKIE_SECURE` | `false` | `false` | 使用 HTTPS 时设置为 `true`，为会话 Cookie 启用 Secure 标记 |
 
-Compose 从 Shell 环境或 `.env` 读取 `DEFAULT_LANG`。通过 HTTPS 对外提供服务时，在 Compose 的 `pvz-hub` 服务的 `environment` 中设置 `COOKIE_SECURE: "true"`。
+Compose 从 Shell 环境或 `.env` 读取 `DEFAULT_LANG`。玩家在浏览器中选过的语言优先。配置接口不可用时，前端使用构建时的默认语言。默认是英文，构建时可通过 `VITE_DEFAULT_LANG=zh` 改为简体中文。
+
+通过 HTTPS 对外提供服务时，在 Compose 的 `pvz-hub` 服务的 `environment` 中设置 `COOKIE_SECURE: "true"`。
 
 ## 测试
 

@@ -6,7 +6,7 @@ services:
     volumes:
       - pvz_hub_data:/data
     environment:
-      DEFAULT_LANG: ${DEFAULT_LANG:-zh}
+      DEFAULT_LANG: ${DEFAULT_LANG:-en}
       # COOKIE_SECURE: "true" # Enable when serving behind HTTPS
     restart: unless-stopped
 

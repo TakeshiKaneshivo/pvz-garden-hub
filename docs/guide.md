@@ -81,10 +81,12 @@ The defaults for local runs are relative to the server process's working directo
 | `DATA_DIR` | `./data` | `/data` | SQLite database and save snapshots |
 | `STATIC_DIR` | `../web/dist` | `/app/web/dist` | Built frontend |
 | `ASSETS_DIR` | `../dist-assets` | `/app/dist-assets` | Game bundles and asset manifest |
-| `DEFAULT_LANG` | `zh` | `zh` | Default UI and game language. Use `zh` or `en`. |
+| `DEFAULT_LANG` | `en` | `en` | Default UI and game language. Set to `zh` for Simplified Chinese. |
 | `COOKIE_SECURE` | `false` | `false` | Mark session cookies as Secure by setting this to `true` when serving over HTTPS. |
 
-Compose reads `DEFAULT_LANG` from the shell or a `.env` file. If serving the Compose deployment over HTTPS, set `COOKIE_SECURE: "true"` under the `pvz-hub` service's `environment` section.
+Compose reads `DEFAULT_LANG` from the shell or a `.env` file. The language a player has chosen in the browser takes priority. If the configuration endpoint is unavailable, the frontend uses its build-time default, which is English unless built with `VITE_DEFAULT_LANG=zh`.
+
+If serving the Compose deployment over HTTPS, set `COOKIE_SECURE: "true"` under the `pvz-hub` service's `environment` section.
 
 ## Tests
 

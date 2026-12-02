@@ -15,7 +15,7 @@ import urllib.request
 import zlib
 from pathlib import Path
 
-from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOT_DIR = Path(
@@ -377,6 +377,59 @@ class PvzHubBaseTestCase(unittest.TestCase):
 
 class PvzHubFastE2ETests(PvzHubBaseTestCase):
     __test__ = True
+
+    def test_english_default_and_manual_language_preference(self) -> None:
+        page = self._new_context().new_page()
+        # The shared test server deliberately defaults to Chinese for the other UI tests.
+        page.route("**/api/config", lambda route: route.fulfill(json={"defaultLang": "en"}))
+        _, _, manifest_body = _http_head_or_get(f"{self.base_url}/assets-manifest.json")
+        langs = json.loads(manifest_body)["langs"]
+        en_bundle_url = f"{self.base_url}/{langs['en']['url'].lstrip('/')}"
+        zh_bundle_url = f"{self.base_url}/{langs['zh']['url'].lstrip('/')}"
+
+        page.goto(self.base_url)
+        expect(page.get_by_role("button", name="Settings", exact=True)).to_be_visible()
+        expect(page).to_have_title("Plants vs. Zombies")
+        for path in ("/play.html?guest=1", "/sandbox.html"):
+            with self.subTest(path=path):
+                with page.expect_response(en_bundle_url) as bundle:
+                    page.goto(f"{self.base_url}{path}")
+                self.assertTrue(bundle.value.ok)
+                expect(page.locator("html")).to_have_attribute("lang", "en")
+
+        page.goto(self.base_url)
+        page.get_by_role("button", name="Settings", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="简体中文").click()
+        expect(page).to_have_title("植物大战僵尸")
+        page.reload()
+        expect(page.get_by_role("button", name="设置", exact=True)).to_be_visible()
+        with page.expect_response(zh_bundle_url) as bundle:
+            page.goto(f"{self.base_url}/play.html?guest=1")
+        self.assertTrue(bundle.value.ok)
+        expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+
+    def test_language_fallback_with_saved_preferences(self) -> None:
+        for stored, expected_lang in (
+            (None, "en"),
+            ({"lang": "zh", "langExplicit": False, "musicVolume": 42}, "en"),
+            ({"lang": "zh"}, "zh-CN"),
+        ):
+            with self.subTest(stored=stored, expected_lang=expected_lang):
+                page = self._new_context().new_page()
+                page.route("**/api/config", lambda route: route.abort())
+                if stored is not None:
+                    encoded = json.dumps(json.dumps(stored))
+                    page.add_init_script(f"localStorage.setItem('pvz_hub_prefs_v1', {encoded});")
+
+                page.goto(self.base_url)
+                settings_label = "Settings" if expected_lang == "en" else "设置"
+                expect(page.get_by_role("button", name=settings_label, exact=True)).to_be_visible()
+                expect(page.locator("html")).to_have_attribute("lang", expected_lang)
+                if stored and "musicVolume" in stored:
+                    prefs = page.evaluate("() => JSON.parse(localStorage.getItem('pvz_hub_prefs_v1'))")
+                    self.assertEqual(prefs["lang"], "en")
+                    self.assertFalse(prefs["langExplicit"])
+                    self.assertEqual(prefs["musicVolume"], stored["musicVolume"])
 
     def test_pc_shortcuts_settings(self) -> None:
         page = self._new_context().new_page()

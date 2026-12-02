@@ -11,12 +11,7 @@ export interface HubPreferences {
 const PREFS_KEY = 'pvz_hub_prefs_v1';
 export const LANG_HINT_SEEN_KEY = 'pvz_hub_lang_hint_seen_v1';
 
-function normalizeLang(value: unknown): LangCode {
-  return value === 'en' ? 'en' : 'zh';
-}
-
-/** Build-time default language (VITE_DEFAULT_LANG), used when no stored prefs exist. */
-const BUILD_DEFAULT_LANG: LangCode = normalizeLang(import.meta.env?.VITE_DEFAULT_LANG);
+const BUILD_DEFAULT_LANG: LangCode = import.meta.env?.VITE_DEFAULT_LANG === 'zh' ? 'zh' : 'en';
 
 const DEFAULT_PREFS: HubPreferences = {
   lang: BUILD_DEFAULT_LANG,
@@ -47,14 +42,12 @@ function loadInitialPrefs(): HubPreferences {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULT_PREFS };
     const parsed = JSON.parse(raw) as StoredPrefs;
-    const hasLang = parsed.lang === 'zh' || parsed.lang === 'en';
-    if (typeof parsed.langExplicit === 'boolean') {
-      langExplicit = parsed.langExplicit;
-    } else {
-      langExplicit = hasLang;
-    }
+    const savedLang = parsed.lang;
+    const hasLang = savedLang === 'zh' || savedLang === 'en';
+    const useSavedLang = hasLang && parsed.langExplicit !== false;
+    langExplicit = useSavedLang;
     return {
-      lang: hasLang ? normalizeLang(parsed.lang) : DEFAULT_PREFS.lang,
+      lang: useSavedLang ? savedLang : DEFAULT_PREFS.lang,
       musicVolume: clampVolume(parsed.musicVolume, DEFAULT_PREFS.musicVolume),
       sfxVolume: clampVolume(parsed.sfxVolume, DEFAULT_PREFS.sfxVolume),
     };
@@ -139,7 +132,7 @@ export function hydrateDefaultLanguageFromServer(): Promise<void> {
       if (langExplicit) return;
       prefs.lang = data.defaultLang;
     } catch {
-      // Offline, timed out, or server unavailable: keep build-time / stored default
+      // Offline, timed out, or server unavailable: keep the build-time default.
     } finally {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
     }

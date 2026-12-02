@@ -438,28 +438,26 @@ describe('pvz-garden-hub backend API', () => {
     const prevLang = process.env.DEFAULT_LANG;
     const prevPort = process.env.PORT;
     try {
-      delete process.env.DEFAULT_LANG;
-      const defaultApp = createApp({ dataDir: path.join(tmpRoot, 'cfg-default'), staticDir, assetsDir });
-      try {
-        const res = await request(defaultApp.app).get('/api/config');
-        expect(res.status).toBe(200);
-        expect(res.body).toEqual({ defaultLang: 'zh' });
-      } finally {
-        defaultApp.close();
-      }
+      const cases = [
+        { raw: undefined, expected: 'en' },
+        { raw: '', expected: 'en' },
+        { raw: 'fr', expected: 'en' },
+        { raw: '  Zh  ', expected: 'zh' },
+        { raw: 'en', expected: 'en' },
+      ];
+      for (const [index, { raw, expected }] of cases.entries()) {
+        if (raw === undefined) delete process.env.DEFAULT_LANG;
+        else process.env.DEFAULT_LANG = raw;
 
-      process.env.DEFAULT_LANG = '  En  ';
-      const enApp = createApp({ dataDir: path.join(tmpRoot, 'cfg-en'), staticDir, assetsDir });
-      try {
-        const res = await request(enApp.app).get('/api/config');
-        expect(res.status).toBe(200);
-        expect(res.body).toEqual({ defaultLang: 'en' });
-      } finally {
-        enApp.close();
+        const configApp = createApp({ dataDir: path.join(tmpRoot, `cfg-${index}`), staticDir, assetsDir });
+        try {
+          const res = await request(configApp.app).get('/api/config');
+          expect(res.status).toBe(200);
+          expect(res.body).toEqual({ defaultLang: expected });
+        } finally {
+          configApp.close();
+        }
       }
-
-      process.env.DEFAULT_LANG = 'fr';
-      expect(loadConfig().defaultLang).toBe('zh');
 
       process.env.PORT = 'not-a-number';
       expect(loadConfig().port).toBe(3000);

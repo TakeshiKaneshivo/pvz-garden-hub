@@ -55,7 +55,7 @@ ENV NODE_ENV=production \
     DATA_DIR=/data \
     STATIC_DIR=/app/web/dist \
     ASSETS_DIR=/app/dist-assets \
-    DEFAULT_LANG=zh
+    DEFAULT_LANG=en
 
 VOLUME ["/data"]
 USER node

@@ -34,7 +34,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 }
 
 function parseDefaultLang(raw: string | undefined): 'zh' | 'en' {
-  return raw?.trim().toLowerCase() === 'en' ? 'en' : 'zh';
+  return raw?.trim().toLowerCase() === 'zh' ? 'zh' : 'en';
 }
 
 export const PORT = parsePort(process.env.PORT, 3000);
