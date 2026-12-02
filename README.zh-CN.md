@@ -11,12 +11,46 @@ PvZ Garden Hub 是《植物大战僵尸》一代年度版（GOTY）的非官方�
 ## 项目功能
 
 - **原版体验**：包含冒险、迷你游戏、益智、生存和禅境花园。选择「从零开始」即可从冒险 1-1 起步，按原版流程逐步解锁。
+- **桌面端操作**：保留原版的核心键鼠操作，左键种植，右键取消选择。网页版新增数字键快捷选卡。在支持的战斗中，按 `1`–`9` 选择对应卡槽，按 `0` 选择第 10 个卡槽（如有）。
+- **手机端触屏适配**：轻点阳光即可收集，点选种子卡后再点草坪种植。再次轻点已选的种子卡或铲子槽即可取消。横屏时更容易看清草坪。[查看手机操作](./docs/guide.zh-CN.md#游玩操作)
 - **游客试玩**：无需注册即可游玩，刷新或关闭页面后，游客进度会清除。
 - **云存档**：登录后可保存进度、保留历史备份，并恢复到较早的版本。
 - **两种起点**：游客和账号存档均可选「从零开始」按原版流程解锁，或选「全解锁」直接体验植物和关卡。
 - **无尽排行榜**：查看七种无尽模式的排名，并从云存档提交成绩。
 - **沙盒练习**：在独立的练习模式中跳关、调整阳光或改变游戏速度。
 - **中英双语**：在电脑和手机上都能切换大厅与游戏内的语言。游戏内的简体中文贴图和部分汉化补丁来自 Steam 社区指南。[查看汉化来源](./docs/third-party.zh-CN.md#简体中文汉化)
+
+## 游戏截图
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/game-menu.webp"><img src="./docs/screenshots/game-menu.webp" width="100%" alt="经典主菜单，显示冒险、迷你游戏、益智和生存模式"></a><br>
+      游戏主菜单
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/zomboss-gameplay.webp"><img src="./docs/screenshots/zomboss-gameplay.webp" width="100%" alt="植物在屋顶与僵王博士交战"></a><br>
+      僵王博士的复仇
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <a href="./docs/screenshots/login.webp"><img src="./docs/screenshots/login.webp" width="100%" alt="登录界面，附有游客试玩和沙盒练习入口"></a><br>
+      登录页
+    </td>
+    <td width="33%" align="center">
+      <a href="./docs/screenshots/game-loading.webp"><img src="./docs/screenshots/game-loading.webp" width="100%" alt="显示引擎启动进度的游戏加载界面"></a><br>
+      游戏加载页
+    </td>
+    <td width="33%" align="center">
+      <a href="./docs/screenshots/endless-leaderboard.webp"><img src="./docs/screenshots/endless-leaderboard.webp" width="100%" alt="无尽排行榜，显示模式筛选与一条排名成绩"></a><br>
+      无尽排行榜
+    </td>
+  </tr>
+</table>
 
 ## 技术栈
 
