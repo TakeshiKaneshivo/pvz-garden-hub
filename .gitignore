@@ -1,3 +1,12 @@
 .git/
+.DS_Store
+.env
+.env.*
 *.log
 /dist/
+.build-cache/
+dist-assets/
+assets-i18n/zh/data-generated/
+.pytest_cache/
+__pycache__/
+**/__pycache__/

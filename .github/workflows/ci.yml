@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrity-and-syntax:
+    name: Vendor Checksum & Script Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify vendor/pvz-garden.zip SHA-256
+        run: |
+          expected="$(tr -d '[:space:]' < vendor/pvz-garden.sha256)"
+          actual="$(sha256sum vendor/pvz-garden.zip | awk '{print $1}')"
+          echo "Expected: $expected"
+          echo "Actual:   $actual"
+          test "$expected" = "$actual"
+
+      - name: Check Python syntax
+        run: python3 -m py_compile tools/*.py scripts/*.py tests/test_hub.py
+
+      - name: Check shell script syntax
+        run: bash -n scripts/test-e2e.sh tools/build-wasm-docker.sh
+
+  server:
+    name: Server Typecheck, Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+  web:
+    name: Web Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx vue-tsc --noEmit
+
+      - name: Build
+        run: npm run build

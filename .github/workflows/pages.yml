@@ -1,7 +1,7 @@
+# Kept only for manual legacy static builds (original Portuguese single-page site via scripts/build.py).
+# Automatic push deployment on main is intentionally disabled for PvZ Garden Hub.
 name: Publicar jogo no GitHub Pages
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

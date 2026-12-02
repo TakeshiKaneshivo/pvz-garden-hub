@@ -1,0 +1,14 @@
+services:
+  pvz-hub:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - pvz_hub_data:/data
+    environment:
+      DEFAULT_LANG: ${DEFAULT_LANG:-zh}
+      # COOKIE_SECURE: "true" # Enable when serving behind HTTPS
+    restart: unless-stopped
+
+volumes:
+  pvz_hub_data:

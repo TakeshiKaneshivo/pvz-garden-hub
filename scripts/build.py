@@ -170,7 +170,9 @@ def build(site):
     publish_web_support(site)
     (site / ".nojekyll").touch()
     shutil.copytree(ROOT / "licenses", site / "licenses")
-    shutil.copy(ROOT / "README.txt", site / "README.txt")
+    shutil.copy(ROOT / "README.md", site / "README.md")
+    if (ROOT / "README.zh-CN.md").is_file():
+        shutil.copy(ROOT / "README.zh-CN.md", site / "README.zh-CN.md")
     # Old bookmarks should launch the native game too. They never need Wine's files.
     legacy = site / "modern"
     legacy.mkdir()

@@ -469,7 +469,7 @@ class WebGame(unittest.TestCase):
         details = struct.pack("<IIII", 12, 1, 0, 0) + bytes((100 + 80 + 21) * 4 + 40 + 26)
         profile = {"users.dat": list(directory), "user1.dat": list(details)}
         self.context.add_init_script("Object.defineProperty(indexedDB, 'databases', {value: undefined})")
-        self.page.goto(self.url + "README.txt")
+        self.page.goto(self.url + "README.md")
         self.page.evaluate("""async files => {
           for (const [index, mount] of ['/root/key/pvz-goty','/d_drive/key/pvz-goty'].entries()) {
             const db = await new Promise((resolve,reject) => {
