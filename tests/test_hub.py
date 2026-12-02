@@ -377,6 +377,63 @@ class PvzHubBaseTestCase(unittest.TestCase):
 class PvzHubFastE2ETests(PvzHubBaseTestCase):
     __test__ = True
 
+    def test_pc_shortcuts_settings(self) -> None:
+        page = self._new_context().new_page()
+        for path in ("/", "/play.html?guest=1", "/sandbox.html"):
+            with self.subTest(path=path):
+                page.goto(f"{self.base_url}{path}", wait_until="domcontentloaded")
+                page.get_by_role("button", name="设置", exact=True).click()
+                dialog = page.get_by_role("dialog", name="设置与操作说明")
+                shortcut = dialog.get_by_role("button", name="快捷键")
+                controls = dialog.get_by_role("button", name="操作说明")
+                table = dialog.get_by_role("table")
+                self.assertEqual(shortcut.get_attribute("aria-expanded"), "false")
+                self.assertFalse(table.is_visible())
+                controls.focus()
+                page.keyboard.press("Shift+Tab")
+                self.assertTrue(shortcut.evaluate("(button) => button === document.activeElement"))
+                page.keyboard.press("Enter")
+                table.wait_for()
+                self.assertEqual(table.get_by_role("columnheader").all_text_contents(), ["按键", "用途"])
+                self.assertEqual(table.locator("tbody tr td:first-child").all_text_contents(), ["1–9", "0", "空格", "Esc"])
+                self.assertTrue(dialog.get_by_text("再按同一数字键可放回手上的卡片。", exact=False).is_visible())
+                self.assertTrue(dialog.get_by_text("在「我是僵尸」中选择僵尸卡", exact=False).is_visible())
+                page.keyboard.press("Space")
+                table.wait_for(state="hidden")
+
+        page.goto(self.base_url)
+        page.set_viewport_size({"width": 390, "height": 600})
+        page.get_by_role("button", name="设置", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("button", name="English").click()
+        dialog.get_by_role("button", name="Keyboard Shortcuts").click()
+        table = dialog.get_by_role("table")
+        self.assertEqual(table.get_by_role("columnheader").all_text_contents(), ["Key", "Action"])
+        self.assertIn("Num Lock", dialog.inner_text())
+        self.assertIn("Press the same number again to put the held card back.", dialog.inner_text())
+        self.assertIn("select zombie cards in I, Zombie", dialog.inner_text())
+        self.assertTrue(dialog.locator(".pvz-modal-card").evaluate("(card) => card.scrollWidth <= card.clientWidth"))
+        self.assertTrue(table.evaluate(
+            "(table) => table.getBoundingClientRect().right <= table.parentElement.getBoundingClientRect().right"
+        ))
+        page.screenshot(path=str(SCREENSHOT_DIR / "e2e-shortcuts-narrow.png"))
+
+        for platform, user_agent in (
+            ("iOS", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"),
+            ("Android", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"),
+        ):
+            with self.subTest(platform=platform):
+                mobile = self.chromium_browser.new_context(
+                    viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, user_agent=user_agent,
+                )
+                self.addCleanup(mobile.close)
+                mobile_page = mobile.new_page()
+                mobile_page.goto(self.base_url)
+                mobile_page.get_by_role("button", name="设置", exact=True).tap()
+                mobile_dialog = mobile_page.get_by_role("dialog", name="设置与操作说明")
+                mobile_dialog.get_by_role("button", name="操作说明").wait_for()
+                self.assertEqual(mobile_dialog.get_by_role("button", name="快捷键").count(), 0)
+
     # ------------------------------------------------------------------
     # Test 1 — HTTP Headers & Legacy SW
     # ------------------------------------------------------------------
@@ -516,7 +573,7 @@ class PvzHubFastE2ETests(PvzHubBaseTestCase):
         dialog.get_by_role("button", name="操作说明").click()
         dialog.get_by_role("button", name="手机全屏视野指南").click()
 
-        controls_box = dialog.locator(".help-box:not(.fullscreen-guide-box)")
+        controls_box = dialog.locator(".help-box").filter(has=page.get_by_role("heading", name="桌面端", exact=True))
         self.assertTrue(controls_box.is_visible())
         guide_box = dialog.locator(".fullscreen-guide-box")
         self.assertTrue(guide_box.is_visible())
@@ -800,6 +857,254 @@ class PvzHubFastE2ETests(PvzHubBaseTestCase):
 class PvzHubGameE2ETests(PvzHubBaseTestCase):
     __test__ = True
 
+    def test_seed_shortcuts_on_live_sandbox_board(self) -> None:
+        page = self._new_context().new_page()
+        page.goto(f"{self.base_url}/sandbox.html")
+        self._wait_player_ready(page)
+        canvas = page.locator("#canvas")
+
+        def jump_to_level(level: int) -> None:
+            page.get_by_role("button", name="沙盒工具").click()
+            page.locator("#sb-level").select_option(str(level))
+            page.get_by_role("button", name="跳转", exact=True).click()
+
+        jump_to_level(3)
+        page.wait_for_function("Module._gardenInspectChooser(-1) >= 0", timeout=65000)
+        self.assertEqual(page.evaluate("Module._pvzSelectSeedSlot(0)"), 0)
+        page.keyboard.press("1")
+
+        # Dave preselects the first three cards. Fill slots 4–10 with a
+        # non-catalog order, including sunflower to avoid the sun warning.
+        selected = []
+        for seed in (1, 39, 38, 37, 36, 34, 32, 29, 28, 26, 21, 18, 17, 13, 10, 8, 7, 6, 5, 4, 3, 0):
+            page.wait_for_function("Module._gardenInspectChooser(-1) >= 0")
+            if page.evaluate("Module._gardenInspectChooser(-1)") == 1:
+                break
+            pos = page.evaluate("(seed) => Module._gardenInspectChooser(seed)", seed)
+            if pos >= 0:
+                self._click_canvas(page, pos % 1024, pos // 1024)
+                page.wait_for_function("(seed) => Module._gardenInspectChooser(seed) === -2", arg=seed)
+                selected.append(seed)
+        page.wait_for_function("Module._gardenInspectChooser(-1) === 1")
+        self.assertEqual(len(selected), 7)
+        self._click_canvas(page, 230, 565)
+        page.wait_for_function("Module._gardenState(0) >= 0", timeout=65000)
+
+        def plant_at(col: int, expected_seed: int) -> None:
+            pos = page.evaluate("(col) => Module._gardenInspectCell(col, 2)", col)
+            self.assertGreaterEqual(pos, 0)
+            self._click_canvas(page, pos % 1024, pos // 1024)
+            if expected_seed >= 0:
+                page.wait_for_function(
+                    "([col, seed]) => Module._gardenInspectPlant(col, 2) === seed",
+                    arg=[col, expected_seed], timeout=5000,
+                )
+            else:
+                page.wait_for_timeout(150)
+                self.assertEqual(page.evaluate("(col) => Module._gardenInspectPlant(col, 2)", col), -1)
+
+        page.evaluate("Module._gardenChange(0, 1000)")
+        page.wait_for_function(
+            "(seeds) => seeds.every(seed => Module._gardenInspectPacket(seed) >= 0)",
+            arg=[selected[0], selected[1], selected[2], selected[-1]],
+        )
+        canvas.focus()
+        page.keyboard.press("4")
+        page.keyboard.press("5")  # Switch from slot 4 to slot 5.
+        self.assertEqual(page.evaluate("(seed) => Module._gardenInspectPacket(seed)", selected[1]), -1)
+        self.assertGreaterEqual(page.evaluate("(seed) => Module._gardenInspectPacket(seed)", selected[0]), 0)
+        page.keyboard.press("5")
+        plant_at(1, -1)
+        self.assertEqual(page.evaluate("Module._gardenState(0)"), 1000)
+        self.assertGreaterEqual(page.evaluate("(seed) => Module._gardenInspectPacket(seed)", selected[1]), 0)
+
+        page.keyboard.down("5")
+        page.keyboard.down("5")  # Auto-repeat while still held must not return the packet.
+        page.keyboard.up("5")
+        plant_at(1, selected[1])
+        self.assertLess(page.evaluate("Module._gardenState(0)"), 1000)
+
+        page.keyboard.press("4")
+        page.keyboard.press("5")  # Slot 5 remains on cooldown.
+        page.evaluate("Module._gardenChange(0, 0)")
+        page.keyboard.press("6")
+        page.evaluate("Module._gardenChange(0, 1000)")
+        plant_at(2, selected[0])
+        page.keyboard.press("0")
+        page.keyboard.press("0")
+        plant_at(4, -1)
+        page.keyboard.press("0")
+        plant_at(4, selected[-1])
+
+        page.evaluate("Module._gardenChange(4, 1)")
+        self.assertEqual(page.evaluate("Module._pvzSelectSeedSlot(5)"), 0)
+        page.keyboard.press("6")
+        page.evaluate("Module._gardenChange(4, 0)")
+        plant_at(3, -1)
+
+        dialog = self._open_player_settings(page)
+        dialog.get_by_role("button", name="快捷键").click()
+        canvas.focus()
+        page.keyboard.press("6")
+        dialog.locator("#pvz-music-slider").focus()
+        page.keyboard.press("6")
+        dialog.get_by_role("button", name="关闭").click()
+        self.assertTrue(canvas.evaluate("(canvas) => canvas === document.activeElement"))
+        plant_at(3, -1)
+        page.keyboard.press("Shift+6")
+        plant_at(3, -1)
+        page.keyboard.press("Numpad6")  # Playwright sends ArrowRight with Num Lock off.
+        plant_at(3, -1)
+        dialog = self._open_player_settings(page)
+        dialog.get_by_role("button", name="网页全屏", exact=False).click()
+        page.wait_for_function("document.fullscreenElement !== null")
+        dialog.get_by_role("button", name="关闭").click()
+        keypad = page.context.new_cdp_session(page)
+
+        def press_keypad_six() -> None:
+            for event_type in ("rawKeyDown", "keyUp"):
+                keypad.send("Input.dispatchKeyEvent", {
+                    "type": event_type,
+                    "key": "6",
+                    "code": "Numpad6",
+                    "windowsVirtualKeyCode": 102,
+                    "isKeypad": True,
+                })
+
+        press_keypad_six()
+        press_keypad_six()
+        plant_at(3, -1)
+        press_keypad_six()
+        plant_at(3, selected[2])
+
+        # Exercise the touch path using the next available card and an empty tile.
+        slot = page.evaluate("(seed) => Module._gardenInspectPacket(seed)", selected[3])
+        tile = page.evaluate("Module._gardenInspectCell(5, 2)")
+        self.assertGreaterEqual(slot, 0)
+        self.assertGreaterEqual(tile, 0)
+        box = canvas.bounding_box()
+        self.assertIsNotNone(box)
+        keypad.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+        for pos in (slot, tile):
+            point = {
+                "x": box["x"] + (pos % 1024) * box["width"] / 800,
+                "y": box["y"] + (pos // 1024) * box["height"] / 600,
+            }
+            keypad.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+            keypad.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_function(
+            "(seed) => Module._gardenInspectPlant(5, 2) === seed", arg=selected[3], timeout=5000,
+        )
+
+        page.goto(f"{self.base_url}/sandbox.html")
+        self._wait_player_ready(page)
+        jump_to_level(5)
+        for _ in range(65):
+            if page.evaluate("Module._pvzAdapterGetState(1)") == 3:
+                break
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(500)
+        self.assertEqual(page.evaluate("Module._pvzAdapterGetState(1)"), 3)
+        self.assertEqual(page.evaluate("Module._pvzSelectSeedSlot(0)"), 0)
+
+    def test_seed_shortcut_in_official_adventure(self) -> None:
+        page = self._new_context().new_page()
+        page.goto(f"{self.base_url}/play.html?guest=1")
+        self._wait_player_ready(page)
+        self._click_canvas(page, 525, 150)
+        page.wait_for_function("Module._pvzAdapterGetState(1) === 3", timeout=30000)
+        page.evaluate("""() => {
+            const selectSeedSlot = Module._pvzSelectSeedSlot;
+            Module._pvzSelectSeedSlot = slot => {
+                window.selectedSeedSlot = selectSeedSlot(slot);
+                return window.selectedSeedSlot;
+            };
+        }""")
+        page.locator("#canvas").focus()
+        page.keyboard.press("1")
+        self.assertEqual(page.evaluate("window.selectedSeedSlot"), 1)
+
+    def test_seed_shortcuts_in_i_zombie(self) -> None:
+        page = self._new_context().new_page()
+
+        def open_puzzle(mode: int, x: int, y: int) -> None:
+            page.goto(f"{self.base_url}/sandbox.html")
+            self._wait_player_ready(page)
+            self._click_canvas(page, 535, 310)
+            page.wait_for_function("Module._pvzAdapterGetState(1) === 7")
+            self._click_canvas(page, x, y)
+            page.wait_for_function("(mode) => Module._pvzAdapterGetState(0) === mode", arg=mode)
+            page.locator("#canvas").focus()
+            for _ in range(60):
+                if page.evaluate("Module._gardenState(0)") >= 0:
+                    break
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(500)
+            self.assertGreaterEqual(page.evaluate("Module._gardenState(0)"), 0)
+            page.evaluate("""() => {
+                const select = Module._pvzSelectSeedSlot;
+                window.seedKeys = [];
+                Module._pvzSelectSeedSlot = slot => {
+                    const handled = select(slot);
+                    seedKeys.push([slot, handled]);
+                    return handled;
+                };
+            }""")
+
+        def sun() -> int:
+            return page.evaluate("Module._gardenState(0)")
+
+        open_puzzle(61, 90, 380)
+        self.assertEqual(sun(), 150)
+        page.keyboard.press("1")
+        page.keyboard.press("1")
+        self._click_canvas(page, 560, 320)
+        self.assertEqual(sun(), 150)
+        page.keyboard.press("1")
+        page.keyboard.press("2")
+        page.keyboard.press("3")  # The football zombie costs 175 sun.
+        page.keyboard.press("4")  # This puzzle has only three slots.
+        self.assertEqual(page.evaluate("seedKeys"), [[0, 1], [0, 1], [0, 1], [1, 1], [2, 0], [3, 0]])
+        self.assertEqual(sun(), 150)
+        self._click_canvas(page, 240, 320)  # Plant side of the line.
+        self.assertEqual(sun(), 150)
+        self._click_canvas(page, 560, 320)
+        page.wait_for_function("Module._gardenState(0) === 25")
+
+        # The V4 save records the spawned zombie in chunk 2, field 100.
+        snapshot = bytes(page.evaluate("""() => {
+            Module._pvzAdapterSaveNow(0);
+            return Array.from(Module.FS.readFile('/saves/userdata/game1_61.v4'));
+        }"""))
+        self.assertTrue(snapshot.startswith(b"PVZP_SAVE4"))
+        board_chunk_size = struct.unpack_from("<I", snapshot, 28)[0]
+        zombie_chunk = 32 + board_chunk_size
+        self.assertEqual(struct.unpack_from("<I", snapshot, zombie_chunk)[0], 2)
+        zombie_array = zombie_chunk + 20
+        used_slots = struct.unpack_from("<I", snapshot, zombie_array + 4)[0]
+        zombie_types = []
+        item = zombie_array + 20
+        for _ in range(used_slots):
+            _, item_size = struct.unpack_from("<II", snapshot, item)
+            field = item + 8
+            item = field + item_size
+            while field < item:
+                field_id, field_size = struct.unpack_from("<II", snapshot, field)
+                field += 8
+                if field_id == 100:
+                    zombie_types.append(struct.unpack_from("<i", snapshot, field)[0])
+                field += field_size
+        self.assertEqual(zombie_types, [4])  # ZOMBIE_PAIL
+
+        open_puzzle(70, 710, 507)
+        self.assertEqual(page.evaluate("Module._gardenChange(0, 500)"), 1)
+        for key in ("1", "9", "0", "9", "9"):
+            page.keyboard.press(key)
+        self.assertEqual(page.evaluate("seedKeys"), [[0, 1], [8, 1], [9, 0], [8, 1], [8, 1]])
+        self.assertEqual(sun(), 500)
+        self._click_canvas(page, 560, 320)
+        page.wait_for_function("Module._gardenState(0) === 150")
+
     # ------------------------------------------------------------------
     # Test 3 — Account A & B Isolation + From-Zero & Full-Unlock + Mid-level Save
     # ------------------------------------------------------------------
@@ -895,8 +1200,8 @@ class PvzHubGameE2ETests(PvzHubBaseTestCase):
             page.wait_for_timeout(300)
         self.assertIn(page.evaluate("() => Module._pvzAdapterGetState(1)"), (2, 3))
 
-        # Wait for SeedChooser camera pan & slide-up animation to finish (SwiftShader takes ~6-7s)
-        page.wait_for_timeout(8000 if self.use_swiftshader else 3500)
+        # Wait for the camera pan and card tray animation before clicking cards.
+        page.wait_for_timeout(8000 if self.use_swiftshader else 5500)
 
         # Select 10 daytime/pool seeds (Row 0 cols 0..7 + Row 2 cols 0..3: Lily Pad, Squash, Threepeater, Tangle Kelp)
         seed_coords = [(46 + c * 53, 148) for c in range(8)] + [
@@ -904,7 +1209,7 @@ class PvzHubGameE2ETests(PvzHubBaseTestCase):
         ]
         for sx, sy in seed_coords:
             self._click_canvas(page, sx, sy)
-            page.wait_for_timeout(120 if self.use_swiftshader else 80)
+            page.wait_for_timeout(250)
         page.wait_for_timeout(400)
         self._click_canvas(page, 230, 565)
         page.wait_for_timeout(600)
@@ -912,10 +1217,24 @@ class PvzHubGameE2ETests(PvzHubBaseTestCase):
         for _ in range(35):
             if page.evaluate("() => Module._pvzAdapterGetState(1)") == 3:
                 break
-            self._click_canvas(page, 315, 415)
+            self._click_canvas(page, 305, 368)
             page.wait_for_timeout(400)
         self.assertEqual(page.evaluate("() => Module._pvzAdapterGetState(1)"), 3)
         self.assertEqual(page.evaluate("() => Module._pvzAdapterGetState(8)"), 1)  # NeedSaveGame()
+
+        # The second slot is the sunflower, affordable with the starting 50 sun.
+        page.evaluate("""() => {
+            const select = Module._pvzSelectSeedSlot;
+            Module._pvzSelectSeedSlot = slot => {
+                const handled = select(slot);
+                window.survivalSeedKey = [slot, handled];
+                return handled;
+            };
+        }""")
+        page.locator("#canvas").focus()
+        page.keyboard.press("2")
+        self.assertEqual(page.evaluate("window.survivalSeedKey"), [1, 1])
+        page.keyboard.press("2")
 
         # Verify _pvzAdapterSaveNow(0) succeeds (1)
         self.assertEqual(page.evaluate("() => Module._pvzAdapterSaveNow(0)"), 1)

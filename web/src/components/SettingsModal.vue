@@ -158,6 +158,51 @@
       </section>
 
       <div class="accordion-stack">
+        <div v-if="mobilePlatform === 'other'" class="accordion-item">
+          <button
+            type="button"
+            class="accordion-trigger"
+            :aria-expanded="shortcutsOpen"
+            aria-controls="settings-shortcuts"
+            @click="shortcutsOpen = !shortcutsOpen"
+          >
+            <span>{{ msg.shortcutsTitle }}</span>
+            <svg
+              class="accordion-chevron"
+              :class="{ open: shortcutsOpen }"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M5 7.5L10 12.5L15 7.5"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div v-show="shortcutsOpen" id="settings-shortcuts" class="help-box">
+            <table class="shortcut-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ msg.shortcutKey }}</th>
+                  <th scope="col">{{ msg.shortcutAction }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>{{ msg.shortcutFirstNine }}</td></tr>
+                <tr><td><kbd>0</kbd></td><td>{{ msg.shortcutTenth }}</td></tr>
+                <tr><td><kbd>{{ msg.shortcutSpace }}</kbd></td><td>{{ msg.shortcutPause }}</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>{{ msg.shortcutCancel }}</td></tr>
+              </tbody>
+            </table>
+            <p class="guide-note">{{ msg.shortcutNote }}</p>
+          </div>
+        </div>
+
         <div class="accordion-item">
           <button
             type="button"
@@ -323,6 +368,7 @@ const emit = defineEmits<{
 const rootEl = ref<HTMLElement | null>(null);
 const fullscreenGuideEl = ref<HTMLElement | null>(null);
 const pendingLang = ref<LangCode | null>(null);
+const shortcutsOpen = ref(false);
 const controlsOpen = ref(false);
 const fullscreenGuideOpen = ref(false);
 const mobilePlatform = ref<MobilePlatform>('other');
@@ -358,6 +404,7 @@ watch(
     window.removeEventListener('keydown', handleKeyDown);
     if (!isOpen) {
       pendingLang.value = null;
+      shortcutsOpen.value = false;
       controlsOpen.value = false;
       fullscreenGuideOpen.value = false;
       return;
@@ -640,6 +687,42 @@ function onSfxInput(event: Event): void {
 
 .help-box p {
   margin: 4px 0;
+}
+
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+
+.shortcut-table th,
+.shortcut-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 0;
+}
+
+.shortcut-table th {
+  color: var(--pvz-gold);
+}
+
+.shortcut-table td {
+  border-top: 1px solid rgba(255, 224, 154, 0.14);
+}
+
+.shortcut-table :is(th, td):first-child {
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 14px;
+}
+
+.shortcut-table kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 224, 154, 0.22);
+  border-radius: 4px;
+  background: rgba(255, 224, 154, 0.08);
+  font: inherit;
 }
 
 .guide-group + .guide-group {

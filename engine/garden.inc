@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Compiled in LawnApp.cpp against the pinned PvZ-Portable source.
 #include <emscripten/emscripten.h>
+#include "Lawn/CursorObject.h"
 #include "Lawn/SeedPacket.h"
 
 // Sandbox is explicitly enabled by the web launcher BEFORE callMain, which
@@ -141,6 +142,40 @@ static Board* GardenBoard()
         gLawnApp->mGameScene != GameScenes::SCENE_PLAYING)
         return nullptr;
     return gLawnApp->mBoard;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int pvzSelectSeedSlot(int slot)
+{
+    Board* board = GardenBoard();
+    if (!board || !board->mSeedBank || !board->mCursorObject ||
+        board->mPaused || board->mTimeStopCounter > 0 ||
+        board->mLevelComplete || board->HasLevelAwardDropped() ||
+        gLawnApp->mCrazyDaveState != CrazyDaveState::CRAZY_DAVE_OFF ||
+        (!gLawnApp->IsAdventureMode() && !gLawnApp->IsSurvivalMode() && !gLawnApp->IsIZombieLevel()) ||
+        board->HasConveyorBeltSeedBank() || gLawnApp->IsChallengeWithoutSeedBank() ||
+        gLawnApp->IsSlotMachineLevel() || slot < 0 || slot >= board->mSeedBank->mNumPackets)
+        return 0;
+
+    const auto cursor = board->mCursorObject->mCursorType;
+    const bool holdingSeed = cursor == CursorType::CURSOR_TYPE_PLANT_FROM_BANK;
+    if (cursor != CursorType::CURSOR_TYPE_NORMAL && !holdingSeed)
+        return 0;
+
+    if (holdingSeed && board->mCursorObject->mSeedBankIndex == slot) {
+        board->RefreshSeedPacketFromCursor();
+        gLawnApp->PlayFoley(FoleyType::FOLEY_DROP);
+        return 1;
+    }
+
+    SeedPacket& packet = board->mSeedBank->mSeedPackets[slot];
+    if (!packet.CanPickUp())
+        return 0;
+
+    if (holdingSeed)
+        board->RefreshSeedPacketFromCursor();
+    packet.MouseDown(0, 0, 1);
+    board->UpdateCursor();
+    return 1;
 }
 
 // Only Adventure is enabled for continuous modifiers until special modes are tested.

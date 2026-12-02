@@ -128,6 +128,7 @@
           tabindex="0"
           aria-label="Plants vs. Zombies GOTY"
           @contextmenu.prevent
+          @keydown="handleCanvasKeyDown"
           @pointerup="focusSoftKeyboard"
           @click="focusSoftKeyboard"
         ></canvas>
@@ -375,6 +376,7 @@ import {
   type User,
 } from '../lib/api';
 import { bootEngineAndAssets, uiSpriteUrls, type PvzModule } from '../lib/assets-loader';
+import { handleSeedShortcut } from '../lib/seed-shortcuts';
 import {
   applyAudioVolumes,
   installAudioResumeListeners,
@@ -676,6 +678,17 @@ function handleVisibilityChange(): void {
     // Best effort
   }
   void snapshotMemfsToOfflineDb().catch(() => {});
+}
+
+function handleCanvasKeyDown(event: KeyboardEvent): void {
+  if (
+    !engineReady.value || fatalError.value || exitingToLobby ||
+    settingsOpen.value || fullscreenModalOpen.value || leaderboardOpen.value ||
+    confirmAction.value || conflictState.value
+  ) {
+    return;
+  }
+  handleSeedShortcut(event, engineModule);
 }
 
 function handleGlobalKeyDown(e: KeyboardEvent): void {

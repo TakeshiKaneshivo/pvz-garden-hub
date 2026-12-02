@@ -55,6 +55,7 @@ export interface PvzModule {
   _pvzCloudModeEnable?: () => number;
   _pvzAdapterSaveNow?: (willExit: number) => number;
   _pvzAdapterGetState?: (field: number) => number;
+  _pvzSelectSeedSlot?: (slot: number) => number;
   _pvzSetVolume?: (musicPct: number, sfxPct: number) => number;
   _gardenSandboxEnable?: (level: number) => number;
   _gardenFusionEnable?: () => number;

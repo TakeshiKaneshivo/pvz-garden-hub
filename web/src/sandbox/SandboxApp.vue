@@ -122,6 +122,7 @@
           tabindex="0"
           aria-label="Plants vs. Zombies Sandbox"
           @contextmenu.prevent
+          @keydown="handleCanvasKeyDown"
           @pointerup="focusSoftKeyboard"
           @click="focusSoftKeyboard"
         ></canvas>
@@ -362,6 +363,7 @@ import PvzPanel from '../components/PvzPanel.vue';
 import SettingsModal from '../components/SettingsModal.vue';
 import MobileFullscreenModal from '../components/MobileFullscreenModal.vue';
 import { bootEngineAndAssets, uiSpriteUrls, type PvzModule } from '../lib/assets-loader';
+import { handleSeedShortcut } from '../lib/seed-shortcuts';
 import {
   applyAudioVolumes,
   installAudioResumeListeners,
@@ -467,6 +469,16 @@ bindOverlayGuards(toolbarExpandEl);
 bindOverlayGuards(toolsModalEl);
 bindOverlayGuards(portraitBannerEl);
 bindOverlayGuards(panelEl);
+
+function handleCanvasKeyDown(event: KeyboardEvent): void {
+  if (
+    !engineReady.value || fatalError.value ||
+    settingsOpen.value || fullscreenModalOpen.value || toolsOpen.value
+  ) {
+    return;
+  }
+  handleSeedShortcut(event, engineModule);
+}
 
 function handleGlobalKeyDown(e: KeyboardEvent): void {
   if (e.key === 'Escape' && toolsOpen.value) {
