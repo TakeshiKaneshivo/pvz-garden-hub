@@ -1340,11 +1340,16 @@ class PvzHubGameE2ETests(PvzHubBaseTestCase):
         def sun() -> int:
             return page.evaluate("Module._gardenState(0)")
 
+        def wait_for_game_input() -> None:
+            # WASM processes mouse input on its frame loop.
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+
         open_puzzle(61, 90, 380)
         self.assertEqual(sun(), 150)
         page.keyboard.press("1")
         page.keyboard.press("1")
         self._click_canvas(page, 560, 320)
+        wait_for_game_input()
         self.assertEqual(sun(), 150)
         page.keyboard.press("1")
         page.keyboard.press("2")
@@ -1353,6 +1358,7 @@ class PvzHubGameE2ETests(PvzHubBaseTestCase):
         self.assertEqual(page.evaluate("seedKeys"), [[0, 1], [0, 1], [0, 1], [1, 1], [2, 0], [3, 0]])
         self.assertEqual(sun(), 150)
         self._click_canvas(page, 240, 320)  # Plant side of the line.
+        wait_for_game_input()
         self.assertEqual(sun(), 150)
         self._click_canvas(page, 560, 320)
         page.wait_for_function("Module._gardenState(0) === 25")
