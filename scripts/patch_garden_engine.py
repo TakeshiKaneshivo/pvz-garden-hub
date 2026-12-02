@@ -354,4 +354,105 @@ selector = editor_patch(
     "\tcase GameSelector::GameSelector_ChangeUser:\n\t\tmApp->DoUserDialog();\n\t\tbreak;",
     "\tcase GameSelector::GameSelector_ChangeUser:\n\t\tif (!PvzCloudModeEnabled())\n\t\t\tmApp->DoUserDialog();\n\t\tbreak;",
 )
+
+# Defer DelayLoad_Zombatar, DelayLoad_Almanac, and ZombatarWidget creation until Zombatar is opened.
+selector = editor_patch(
+    selector,
+    '\tmLoadedResourceNames.push_back("DelayLoad_Zombatar");\n\tmLoadedResourceNames.push_back("DelayLoad_Almanac");\n\n\tfor (std::string& resource : mLoadedResourceNames)\n\t\tPvzpLoadResources(resource.c_str());',
+    "\t// Defer DelayLoad_Zombatar and DelayLoad_Almanac until ShowZombatarScreen() (AlmanacDialog loads DelayLoad_Almanac on demand).",
+)
+selector = editor_patch(
+    selector,
+    "\tmZombatarWidget = std::make_unique<ZombatarWidget>(this);\n\tmAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);",
+    "\tmAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);",
+)
+selector = editor_patch(
+    selector,
+    "\t\tmZombatarWidget->Move(aNewX + BOARD_WIDTH, aNewY);",
+    "\t\tif (mZombatarWidget)\n\t\t\tmZombatarWidget->Move(aNewX + BOARD_WIDTH, aNewY);",
+)
+selector = editor_patch(
+    selector,
+    """void GameSelector::AddedToManager(WidgetManager* theWidgetManager)
+{
+\tWidget::AddedToManager(theWidgetManager);
+
+\ttheWidgetManager->AddWidget(mZombatarWidget.get());
+\ttheWidgetManager->AddWidget(mAchievementsWidget.get());
+}
+
+void GameSelector::RemovedFromManager(WidgetManager* theWidgetManager)
+{
+\tWidget::RemovedFromManager(theWidgetManager);
+
+\ttheWidgetManager->RemoveWidget(mZombatarWidget.get());
+\ttheWidgetManager->RemoveWidget(mAchievementsWidget.get());
+}
+
+void GameSelector::OrderInManagerChanged()
+{
+\tmWidgetManager->PutInfront(mAchievementsWidget.get(), this);
+\tmWidgetManager->BringToFront(mZombatarWidget.get());
+}""",
+    """void GameSelector::AddedToManager(WidgetManager* theWidgetManager)
+{
+\tWidget::AddedToManager(theWidgetManager);
+
+\tif (mZombatarWidget)
+\t\ttheWidgetManager->AddWidget(mZombatarWidget.get());
+\ttheWidgetManager->AddWidget(mAchievementsWidget.get());
+}
+
+void GameSelector::RemovedFromManager(WidgetManager* theWidgetManager)
+{
+\tWidget::RemovedFromManager(theWidgetManager);
+
+\tif (mZombatarWidget)
+\t\ttheWidgetManager->RemoveWidget(mZombatarWidget.get());
+\ttheWidgetManager->RemoveWidget(mAchievementsWidget.get());
+}
+
+void GameSelector::OrderInManagerChanged()
+{
+\tmWidgetManager->PutInfront(mAchievementsWidget.get(), this);
+\tif (mZombatarWidget)
+\t\tmWidgetManager->BringToFront(mZombatarWidget.get());
+}""",
+)
+selector = editor_patch(
+    selector,
+    """void GameSelector::ShowZombatarScreen()
+{
+\tif (!mZombatarWidget)
+\t\treturn;
+\tif (mApp->mPlayerInfo && !mApp->mPlayerInfo->mZombatarAccepted)
+\t\tmApp->ShowZombatarTOS();
+\telse
+\t\tmZombatarWidget->Open();
+}""",
+    """void GameSelector::ShowZombatarScreen()
+{
+\tfor (const char* aGroup : { "DelayLoad_Zombatar", "DelayLoad_Almanac" })
+\t{
+\t\tif (std::find(mLoadedResourceNames.begin(), mLoadedResourceNames.end(), aGroup) == mLoadedResourceNames.end())
+\t\t\tmLoadedResourceNames.push_back(aGroup);
+\t\tif (!PvzpLoadResources(aGroup))
+\t\t\treturn;
+\t}
+\tif (!mZombatarWidget)
+\t{
+\t\tmZombatarWidget = std::make_unique<ZombatarWidget>(this);
+\t\tmZombatarWidget->Move(mX + BOARD_WIDTH, mY);
+\t\tif (mWidgetManager)
+\t\t{
+\t\t\tmWidgetManager->AddWidget(mZombatarWidget.get());
+\t\t\tmWidgetManager->BringToFront(mZombatarWidget.get());
+\t\t}
+\t}
+\tif (mApp->mPlayerInfo && !mApp->mPlayerInfo->mZombatarAccepted)
+\t\tmApp->ShowZombatarTOS();
+\telse
+\t\tmZombatarWidget->Open();
+}""",
+)
 selector_path.write_text(selector, encoding="utf-8")
