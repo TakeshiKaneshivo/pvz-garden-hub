@@ -46,6 +46,7 @@ export interface PvzModule {
   callMain(args: string[]): void;
   onRuntimeInitialized?: () => void;
   onAbort?: (reason: unknown) => void;
+  onLevelSettled?: () => void;
   instantiateWasm?: (
     imports: WebAssembly.Imports,
     ready: (instance: WebAssembly.Instance) => void

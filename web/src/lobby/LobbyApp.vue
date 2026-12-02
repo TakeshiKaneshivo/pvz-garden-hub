@@ -647,6 +647,7 @@ import {
   translateApiError,
 } from '../lib/i18n';
 import {
+  acknowledgePendingSave,
   clearAllPendingForUser,
   deletePendingSave,
   listPendingSavesForUser,
@@ -1064,13 +1065,18 @@ async function retryPendingUploadAndLoad(): Promise<void> {
   modalErrorRaw.value = null;
   syncingSaveIds.value = { ...syncingSaveIds.value, [save.id]: true };
   try {
-    await api.putSaveBundle(save.id, {
+    const { save: synced } = await api.putSaveBundle(save.id, {
       expectedRevision: pending.expectedRevision,
       lastActiveMode: pending.lastActiveMode,
       files: pending.files,
     });
-    await deletePendingSave(user.value.id, save.id).catch(() => {});
+    const remaining = await acknowledgePendingSave(pending, synced.revision, synced.contentSha256);
     const nextPending = { ...pendingBySaveId.value };
+    if (remaining) {
+      pendingBySaveId.value = { ...nextPending, [save.id]: remaining };
+      pendingLoadPrompt.value = { save: synced, pending: remaining };
+      return;
+    }
     delete nextPending[save.id];
     pendingBySaveId.value = nextPending;
     location.assign(`/play.html?saveId=${encodeURIComponent(save.id)}`);
@@ -1142,13 +1148,24 @@ async function retryAllPendingThenLogout(): Promise<void> {
   try {
     const pendingList = await listPendingSavesForUser(user.value.id);
     for (const p of pendingList) {
-      await api.putSaveBundle(p.saveId, {
+      const { save: synced } = await api.putSaveBundle(p.saveId, {
         expectedRevision: p.expectedRevision,
         lastActiveMode: p.lastActiveMode,
         files: p.files,
       });
-      await deletePendingSave(user.value.id, p.saveId).catch(() => {});
+      const remaining = await acknowledgePendingSave(p, synced.revision, synced.contentSha256);
       const nextPending = { ...pendingBySaveId.value };
+      if (remaining) {
+        pendingBySaveId.value = { ...nextPending, [p.saveId]: remaining };
+        modalErrorRaw.value = {
+          err: '',
+          fallback: {
+            zh: '检测到新的本地进度，请再次同步后退出。',
+            en: 'New local progress was detected. Sync again before logging out.',
+          },
+        };
+        return;
+      }
       delete nextPending[p.saveId];
       pendingBySaveId.value = nextPending;
     }

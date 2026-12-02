@@ -39,6 +39,23 @@ extern "C" EMSCRIPTEN_KEEPALIVE int pvzCloudModeEnable()
 bool PvzFullUnlockModeEnabled() { return pvzFullUnlockMode; }
 bool PvzCloudModeEnabled() { return pvzCloudMode; }
 
+static bool ShouldNotifyLevelSettled(LawnApp* app)
+{
+    if (!pvzCloudMode) return false;
+    const auto mode = app->mGameMode;
+    if (app->IsSurvivalMode()) {
+        return !app->IsSurvivalEndless(mode) && app->mBoard->IsFinalSurvivalStage();
+    }
+    return app->IsAdventureMode() ||
+           (app->IsPuzzleMode() && !app->IsEndlessScaryPotter(mode) && !app->IsEndlessIZombie(mode)) ||
+           (mode >= GameMode::GAMEMODE_CHALLENGE_WAR_AND_PEAS && mode <= GameMode::GAMEMODE_CHALLENGE_FINAL_BOSS);
+}
+
+static void NotifyLevelSettled()
+{
+    EM_ASM({ Module.onLevelSettled?.(); });
+}
+
 // Only the isolated mod session may activate this feature, before the engine starts.
 extern "C" EMSCRIPTEN_KEEPALIVE int gardenFusionEnable()
 {

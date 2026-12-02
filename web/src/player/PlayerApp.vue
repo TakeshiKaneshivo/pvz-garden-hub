@@ -397,9 +397,11 @@ import {
   translateApiError,
 } from '../lib/i18n';
 import {
+  acknowledgePendingSave,
   deletePendingSave,
   getPendingSave,
   putPendingSave,
+  type PendingSaveEntry,
 } from '../lib/offline-db';
 import {
   hydrateDefaultLanguageFromServer,
@@ -463,8 +465,7 @@ const exitAfterRecordPrompt = ref(false);
 
 const conflictState = ref<{
   cloudSave: SaveRecord;
-  files: Record<string, string>;
-  lastActiveMode: string | null;
+  entry: PendingSaveEntry;
   willExit: boolean;
 } | null>(null);
 const conflictBusy = ref(false);
@@ -476,6 +477,22 @@ let cleanupAudio: (() => void) | null = null;
 const cleanups: Array<() => void> = [];
 let toastTimer: number | null = null;
 let exitingToLobby = false;
+
+const AUTOSAVE_INTERVAL_MS = 60_000;
+const SAVE_UPLOAD_TIMEOUT_MS = 20_000;
+let autosaveTimer: number | undefined;
+let snapshotQueue = Promise.resolve();
+let uploadQueue = Promise.resolve();
+let pendingSave: PendingSaveEntry | undefined;
+let pendingSaveOnDisk = false;
+let syncedContentHash: string | undefined;
+let snapshotSequence = 0;
+let confirmedSequence = 0;
+let latestSettlementSequence = 0;
+let recoveryEvent = 0;
+type SaveSnapshot = { entry: PendingSaveEntry; sequence: number };
+type UploadSource = 'manual' | 'settlement' | 'retry';
+let failedSettlement: SaveSnapshot | undefined;
 
 const msg = computed(() => t(prefs.lang));
 const howToFullscreenLabel = computed(() => {
@@ -638,46 +655,104 @@ function readLastActiveMode(module: PvzModule): string | null {
   }
 }
 
-async function snapshotMemfsToOfflineDb(): Promise<void> {
-  if (exitingToLobby || isGuest || !engineModule || !currentUser.value || !saveId) return;
-  const bytesMap = readMemfsSaveFiles(engineModule);
-  if (!bytesMap['users.dat'] || !bytesMap['user1.dat']) return;
-  const sha = await computeSaveSha256(bytesMap);
-  if (exitingToLobby) return;
-  const syncedSha = saveMeta.value?.contentSha256;
-  if (syncedSha && sha === syncedSha) {
-    return;
-  }
-  const files = filesRecordToBase64(bytesMap);
-  await putPendingSave({
-    userId: currentUser.value.id,
-    saveId,
-    originType: saveMeta.value?.originType,
-    expectedRevision: currentRevision.value,
-    lastActiveMode: readLastActiveMode(engineModule),
-    files,
-    contentSha256: sha,
-    updatedAt: new Date().toISOString(),
+function queueSnapshot<T>(work: () => Promise<T>): Promise<T> {
+  const next = snapshotQueue.then(work);
+  snapshotQueue = next.then(() => {}, () => {});
+  return next;
+}
+
+function captureSave(module: PvzModule, userId: string, manual = false): Promise<SaveSnapshot | undefined> {
+  // Copy the files before returning to WASM. It may start another board in the next frame.
+  const bytesMap = readMemfsSaveFiles(module);
+  if (!bytesMap['users.dat'] || !bytesMap['user1.dat']) return Promise.resolve(undefined);
+  const lastActiveMode = readLastActiveMode(module);
+  const updatedAt = new Date().toISOString();
+  const sequence = ++snapshotSequence;
+  return queueSnapshot(async () => {
+    const contentSha256 = await computeSaveSha256(bytesMap);
+    if (!manual && !pendingSave && contentSha256 === syncedContentHash) return;
+    if (pendingSaveOnDisk && pendingSave?.contentSha256 === contentSha256) {
+      return { entry: pendingSave, sequence };
+    }
+    const entry: PendingSaveEntry = {
+      userId,
+      saveId,
+      originType: saveMeta.value?.originType,
+      expectedRevision: currentRevision.value,
+      lastActiveMode,
+      files: filesRecordToBase64(bytesMap),
+      contentSha256,
+      updatedAt,
+    };
+    pendingSave = entry;
+    pendingSaveOnDisk = false;
+    try {
+      await putPendingSave(entry);
+      pendingSaveOnDisk = true;
+    } catch (err) {
+      console.warn('Failed to write pending save to IndexedDB:', err);
+      showToast(msg.value.saveLocalFailedToast);
+    }
+    if (syncStatus.value !== 'syncing') syncStatus.value = 'pending';
+    return { entry, sequence };
   });
-  syncStatus.value = 'pending';
+}
+
+function captureAutomaticSave(settled: boolean): Promise<SaveSnapshot | undefined> {
+  if (exitingToLobby || isGuest || !engineReady.value || fatalError.value ||
+      !engineModule || !currentUser.value || !saveId || conflictBusy.value) {
+    return Promise.resolve(undefined);
+  }
+  try {
+    if (!settled && engineModule._pvzAdapterSaveNow?.(0) !== 1) return Promise.resolve(undefined);
+    return captureSave(engineModule, currentUser.value.id).catch(reportLocalSaveError);
+  } catch (err) {
+    return Promise.resolve(reportLocalSaveError(err));
+  }
+}
+
+function reportLocalSaveError(err: unknown): undefined {
+  console.warn('Failed to capture game progress:', err);
+  showToast(msg.value.saveLocalFailedToast);
+  return undefined;
+}
+
+function resetAutosaveTimer(): void {
+  window.clearInterval(autosaveTimer);
+  if (!isGuest && engineReady.value && !fatalError.value && document.visibilityState === 'visible') {
+    autosaveTimer = window.setInterval(() => {
+      void captureAutomaticSave(false);
+    }, AUTOSAVE_INTERVAL_MS);
+  }
+}
+
+function retrySettledSave(): void {
+  if (!failedSettlement || exitingToLobby || fatalError.value || conflictState.value ||
+      !navigator.onLine || document.visibilityState !== 'visible') return;
+  const snapshot = failedSettlement;
+  failedSettlement = undefined;
+  void enqueueUpload(Promise.resolve(snapshot), false, 'retry');
+}
+
+function handleOnline(): void {
+  recoveryEvent++;
+  retrySettledSave();
+}
+
+function handleLevelSettled(): void {
+  const snapshot = captureAutomaticSave(true);
+  latestSettlementSequence = snapshotSequence;
+  failedSettlement = undefined;
+  void enqueueUpload(snapshot, false, 'settlement');
 }
 
 function handleVisibilityChange(): void {
-  if (
-    exitingToLobby ||
-    document.visibilityState !== 'hidden' ||
-    isGuest ||
-    !engineReady.value ||
-    !engineModule
-  ) {
-    return;
+  resetAutosaveTimer();
+  if (document.visibilityState === 'hidden') {
+    void captureAutomaticSave(false);
+  } else {
+    handleOnline();
   }
-  try {
-    engineModule._pvzAdapterSaveNow?.(0);
-  } catch {
-    // Best effort
-  }
-  void snapshotMemfsToOfflineDb().catch(() => {});
 }
 
 function handleCanvasKeyDown(event: KeyboardEvent): void {
@@ -707,6 +782,7 @@ onMounted(async () => {
   window.addEventListener('resize', updateViewportOrientation);
   window.addEventListener('keydown', handleGlobalKeyDown);
   document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('online', handleOnline);
   canFullscreen.value = canUsePageFullscreen(shellEl.value);
   pageFullscreen.value = isPageFullscreen();
   cleanups.push(
@@ -750,8 +826,17 @@ onMounted(async () => {
       currentUser.value = meRes.user;
       releaseLock = await acquireSaveLock(meRes.user.id, saveId);
 
-      const pending = usePending ? await getPendingSave(meRes.user.id, saveId).catch(() => undefined) : undefined;
-      if (usePending && pending) {
+      pendingSave = await getPendingSave(meRes.user.id, saveId).catch(() => undefined);
+      pendingSaveOnDisk = !!pendingSave;
+      if (pendingSave && !usePending) {
+        // Reuse the lobby's recovery choice when a refresh or a direct link finds unsynced data.
+        releaseLock?.();
+        releaseLock = null;
+        location.replace('/');
+        return;
+      }
+      if (pendingSave) {
+        const pending = pendingSave;
         // Hydrate from local pending snapshot, also fetch cloud save metadata if online
         initialFiles = filesBase64ToBytes(pending.files);
         currentRevision.value = pending.expectedRevision;
@@ -760,6 +845,9 @@ onMounted(async () => {
           const cloudRes = await api.getSaveBundle(saveId);
           saveMeta.value = cloudRes.save;
           originType = cloudRes.save.originType;
+          if (currentRevision.value === cloudRes.save.revision) {
+            syncedContentHash = await computeSaveSha256(filesBase64ToBytes(cloudRes.files));
+          }
         } catch {
           originType = pending.originType || 'from_zero';
           saveMeta.value = {
@@ -778,8 +866,8 @@ onMounted(async () => {
         originType = bundle.save.originType;
         currentRevision.value = bundle.save.revision;
         initialFiles = filesBase64ToBytes(bundle.files);
-        const existingPending = await getPendingSave(meRes.user.id, saveId).catch(() => undefined);
-        syncStatus.value = existingPending ? 'pending' : 'synced';
+        syncedContentHash = await computeSaveSha256(initialFiles);
+        syncStatus.value = pendingSave ? 'pending' : 'synced';
       }
     } else {
       initialFiles = generateGuestSaveFiles(guestPreset);
@@ -807,6 +895,7 @@ onMounted(async () => {
       },
     });
     engineModule = module;
+    if (!isGuest) module.onLevelSettled = handleLevelSettled;
 
     // Pure MEMFS setup: NEVER mount IDBFS!
     const fs = module.FS;
@@ -830,7 +919,7 @@ onMounted(async () => {
     window.onGameExit = async () => {
       if (!isGuest) {
         const ok = await saveNow(true);
-        if (ok && pendingNewRecords.value.length === 0) {
+        if (ok && pendingNewRecords.value.length === 0 && !conflictState.value) {
           exitingToLobby = true;
           releaseLock?.();
           releaseLock = null;
@@ -867,6 +956,7 @@ onMounted(async () => {
 
     applyAudioVolumes(module, prefs.musicVolume, prefs.sfxVolume);
     engineReady.value = true;
+    resetAutosaveTimer();
   } catch (err) {
     releaseLock?.();
     releaseLock = null;
@@ -878,6 +968,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  exitingToLobby = true;
+  window.clearInterval(autosaveTimer);
+  window.removeEventListener('online', handleOnline);
+  if (engineModule) delete engineModule.onLevelSettled;
   window.removeEventListener('resize', updateViewportOrientation);
   window.removeEventListener('keydown', handleGlobalKeyDown);
   document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -973,94 +1067,122 @@ async function handleSaveClick(willExit: boolean): Promise<void> {
   }
 }
 
-async function saveNow(willExit: boolean): Promise<boolean> {
-  if (isGuest || !engineModule || !currentUser.value || !saveId || savingNow.value) {
-    return false;
-  }
-
-  savingNow.value = true;
-  try {
-    const rc = engineModule._pvzAdapterSaveNow?.(willExit ? 1 : 0) ?? 0;
-    if (rc === 2) {
-      showToast(msg.value.saveFadeoutToast);
+function enqueueUpload(
+  capture: Promise<SaveSnapshot | undefined>,
+  willExit: boolean,
+  source: UploadSource
+): Promise<boolean> {
+  const next = uploadQueue.then(async () => {
+    const snapshot = await capture;
+    if (!snapshot || exitingToLobby) return false;
+    if (conflictState.value) {
+      if (willExit) conflictState.value.willExit = true;
       return false;
     }
-
-    const bytesMap = readMemfsSaveFiles(engineModule);
-    const sha = await computeSaveSha256(bytesMap);
-    const files = filesRecordToBase64(bytesMap);
-    const lastActiveMode = readLastActiveMode(engineModule);
-
-    try {
-      await putPendingSave({
-        userId: currentUser.value.id,
-        saveId,
-        originType: saveMeta.value?.originType,
-        expectedRevision: currentRevision.value,
-        lastActiveMode,
-        files,
-        contentSha256: sha,
-        updatedAt: new Date().toISOString(),
-      });
-    } catch (idbErr) {
-      console.warn('Failed to write pending save to IndexedDB:', idbErr);
-    }
+    if (snapshot.sequence <= confirmedSequence) return true;
+    if (source === 'retry' && snapshot.sequence < latestSettlementSequence) return false;
+    const entry = { ...snapshot.entry, expectedRevision: currentRevision.value };
+    if (source !== 'manual' && entry.contentSha256 === syncedContentHash) return true;
 
     syncStatus.value = 'syncing';
+    const recoveryAtStart = recoveryEvent;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), SAVE_UPLOAD_TIMEOUT_MS);
     try {
       const res = await api.putSaveBundle(saveId, {
-        expectedRevision: currentRevision.value,
-        lastActiveMode,
-        files,
+        expectedRevision: entry.expectedRevision,
+        lastActiveMode: entry.lastActiveMode,
+        files: entry.files,
+      }, controller.signal);
+      await queueSnapshot(async () => {
+        saveMeta.value = res.save;
+        currentRevision.value = res.save.revision;
+        syncedContentHash = entry.contentSha256;
+        confirmedSequence = snapshot.sequence;
+        if (failedSettlement && failedSettlement.sequence <= confirmedSequence) {
+          failedSettlement = undefined;
+        }
+        try {
+          const remaining = await acknowledgePendingSave(entry, res.save.revision, res.save.contentSha256);
+          if (pendingSaveOnDisk || pendingSave?.contentSha256 === entry.contentSha256) {
+            pendingSave = remaining;
+            pendingSaveOnDisk = !!remaining;
+          } else if (pendingSave) {
+            pendingSave = { ...pendingSave, expectedRevision: res.save.revision };
+          }
+        } catch (err) {
+          console.warn('Failed to update the local save after upload:', err);
+        }
+        syncStatus.value = pendingSave ? 'pending' : 'synced';
       });
 
-      await deletePendingSave(currentUser.value.id, saveId).catch(() => {});
-      saveMeta.value = res.save;
-      currentRevision.value = res.save.revision;
-      syncStatus.value = 'synced';
-
-      if (res.newRecords && res.newRecords.length > 0) {
-        pendingNewRecords.value = res.newRecords;
-        exitAfterRecordPrompt.value = willExit;
-      } else if (!willExit) {
+      if (res.newRecords?.length) {
+        const records = new Map(pendingNewRecords.value.map((rec) => [rec.modeKey, rec]));
+        for (const record of res.newRecords) records.set(record.modeKey, record);
+        pendingNewRecords.value = [...records.values()];
+      }
+      if (willExit && pendingNewRecords.value.length) {
+        exitAfterRecordPrompt.value = true;
+      } else if (source === 'manual' && !willExit) {
         showToast(res.unchanged ? msg.value.saveUnchangedToast : msg.value.saveSuccessToast);
       }
       return true;
     } catch (err) {
+      syncStatus.value = 'pending';
+      await snapshotQueue;
       if (err instanceof ApiError && err.status === 409) {
+        failedSettlement = undefined;
         const payload = err.payload as ConflictPayload;
         conflictError.value = '';
         conflictState.value = {
           cloudSave: payload.cloudSave,
-          files,
-          lastActiveMode,
+          entry,
           willExit,
         };
-        syncStatus.value = 'pending';
-        return false;
-      }
-      syncStatus.value = 'pending';
-      if (
-        err instanceof ApiError &&
-        err.status !== 502 &&
-        err.status !== 503 &&
-        err.status !== 504
-      ) {
-        if (err.status === 401) {
-          showToast(msg.value.saveSessionExpiredToast);
-        } else {
-          showToast(
-            translateApiError(err, prefs.lang, {
-              zh: '云端保存失败，请稍后重试。',
-              en: 'Cloud save failed. Please try again.',
-            })
-          );
+      } else if (!(err instanceof ApiError) || [502, 503, 504].includes(err.status)) {
+        if (source === 'settlement' && snapshot.sequence === latestSettlementSequence) {
+          failedSettlement = snapshot;
+          if (recoveryAtStart !== recoveryEvent) retrySettledSave();
+        }
+        if (source === 'manual') {
+          showToast(pendingSaveOnDisk ? msg.value.saveOfflineToast : msg.value.saveLocalFailedToast);
         }
       } else {
-        showToast(msg.value.saveOfflineToast);
+        showToast(err.status === 401
+          ? (pendingSaveOnDisk ? msg.value.saveSessionExpiredToast : msg.value.saveLocalFailedToast)
+          : translateApiError(err, prefs.lang, {
+            zh: '云端保存失败，请稍后重试。',
+            en: 'Cloud save failed. Please try again.',
+          }));
       }
       return false;
+    } finally {
+      window.clearTimeout(timeout);
     }
+  });
+  uploadQueue = next.then(() => {}, () => {});
+  return next;
+}
+
+async function saveNow(willExit: boolean): Promise<boolean> {
+  if (isGuest || !engineModule || !currentUser.value || !saveId || savingNow.value || exitingToLobby) {
+    return false;
+  }
+  savingNow.value = true;
+  try {
+    const rc = engineModule._pvzAdapterSaveNow?.(willExit ? 1 : 0);
+    if (rc === 2) {
+      showToast(msg.value.saveFadeoutToast);
+      return false;
+    }
+    return await enqueueUpload(
+      captureSave(engineModule, currentUser.value.id, true).catch(reportLocalSaveError),
+      willExit,
+      'manual'
+    );
+  } catch (err) {
+    reportLocalSaveError(err);
+    return false;
   } finally {
     savingNow.value = false;
   }
@@ -1110,11 +1232,12 @@ function dismissNewRecord(modeKey: ModeKey): void {
 }
 
 async function resolveConflictKeepCloud(): Promise<void> {
-  if (!conflictState.value || !currentUser.value) return;
+  if (!conflictState.value || !currentUser.value || conflictBusy.value) return;
   conflictBusy.value = true;
   conflictError.value = '';
   try {
-    await deletePendingSave(currentUser.value.id, saveId).catch(() => {});
+    await snapshotQueue;
+    await deletePendingSave(currentUser.value.id, saveId);
     const willExit = conflictState.value.willExit;
     conflictState.value = null;
     exitingToLobby = true;
@@ -1125,25 +1248,36 @@ async function resolveConflictKeepCloud(): Promise<void> {
     } else {
       location.replace(`/play.html?saveId=${encodeURIComponent(saveId)}`);
     }
+  } catch (err) {
+    conflictError.value = translateApiError(err, prefs.lang, {
+      zh: '无法清除本地修改，请重试。',
+      en: 'Could not discard the local edits. Try again.',
+    });
   } finally {
     conflictBusy.value = false;
   }
 }
 
 async function resolveConflictOverwrite(): Promise<void> {
-  if (!conflictState.value || !currentUser.value) return;
+  if (!conflictState.value || !currentUser.value || conflictBusy.value) return;
   conflictBusy.value = true;
   conflictError.value = '';
   try {
+    await snapshotQueue;
+    const entry = pendingSave ?? conflictState.value.entry;
     const res = await api.putSaveBundle(saveId, {
       expectedRevision: conflictState.value.cloudSave.revision,
-      lastActiveMode: conflictState.value.lastActiveMode,
+      lastActiveMode: entry.lastActiveMode,
       forceOverwrite: true,
-      files: conflictState.value.files,
+      files: entry.files,
     });
+    pendingSave = undefined;
+    pendingSaveOnDisk = false;
     await deletePendingSave(currentUser.value.id, saveId).catch(() => {});
     saveMeta.value = res.save;
+    syncedContentHash = entry.contentSha256;
     currentRevision.value = res.save.revision;
+    confirmedSequence = snapshotSequence;
     syncStatus.value = 'synced';
     const willExit = conflictState.value.willExit;
     conflictState.value = null;
@@ -1165,13 +1299,15 @@ async function resolveConflictOverwrite(): Promise<void> {
 }
 
 async function resolveConflictKeepBoth(): Promise<void> {
-  if (!conflictState.value || !currentUser.value) return;
+  if (!conflictState.value || !currentUser.value || conflictBusy.value) return;
   conflictBusy.value = true;
   conflictError.value = '';
   try {
+    await snapshotQueue;
+    const entry = pendingSave ?? conflictState.value.entry;
     const res = await api.createConflictCopy(saveId, {
-      lastActiveMode: conflictState.value.lastActiveMode,
-      files: conflictState.value.files,
+      lastActiveMode: entry.lastActiveMode,
+      files: entry.files,
     });
     await deletePendingSave(currentUser.value.id, saveId).catch(() => {});
     const willExit = conflictState.value.willExit;

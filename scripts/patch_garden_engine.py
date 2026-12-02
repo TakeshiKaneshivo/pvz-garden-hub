@@ -21,6 +21,15 @@ replace_once("void LawnApp::UpdateFrames()\n{",
              "static void GardenTick();\n\nvoid LawnApp::UpdateFrames()\n{")
 replace_once("\t\tSexyApp::UpdateFrames();\n\n\t\tmMusic->MusicUpdate();",
              "\t\tGardenTick();\n\t\tSexyApp::UpdateFrames();\n\n\t\tmMusic->MusicUpdate();")
+replace_once("void LawnApp::CheckForGameEnd()\n{",
+             "static bool ShouldNotifyLevelSettled(LawnApp* app);\n"
+             "static void NotifyLevelSettled();\n\nvoid LawnApp::CheckForGameEnd()\n{")
+replace_once("\tbool aUnlockedNewChallenge = UpdatePlayerProfileForFinishingLevel();",
+             "\tconst bool notifyLevelSettled = ShouldNotifyLevelSettled(this);\n"
+             "\tif (notifyLevelSettled) mBoardResult = BoardResult::BOARDRESULT_WON;\n"
+             "\tbool aUnlockedNewChallenge = UpdatePlayerProfileForFinishingLevel();")
+replace_once("\n}\n\nvoid LawnApp::UpdatePlayTimeStats()",
+             "\n\tif (notifyLevelSettled) NotifyLevelSettled();\n}\n\nvoid LawnApp::UpdatePlayTimeStats()")
 replace_once("void LawnApp::Init()\n{",
              "static void GardenInitializeSandbox(LawnApp* app);\n\nvoid LawnApp::Init()\n{")
 replace_once("\tmMaxExecutions = GetInteger(\"MaxExecutions\", 0);",

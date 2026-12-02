@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 import urllib.request
+import zlib
 from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -856,6 +857,291 @@ class PvzHubFastE2ETests(PvzHubBaseTestCase):
 
 class PvzHubGameE2ETests(PvzHubBaseTestCase):
     __test__ = True
+
+    def _open_autosave_test_game(self, origin: str = "from_zero"):
+        ctx = self._new_context()
+        registration = ctx.request.post(f"{self.base_url}/api/auth/register", data={
+            "username": self._testMethodName.removeprefix("test_")[:24],
+            "displayName": "自动存档测试",
+            "password": "pass1234",
+            "confirmPassword": "pass1234",
+        })
+        self.assertTrue(registration.ok, registration.text())
+        created = ctx.request.post(f"{self.base_url}/api/saves", data={
+            "name": "自动存档测试", "originType": origin,
+        })
+        self.assertTrue(created.ok, created.text())
+        save_id = created.json()["save"]["id"]
+        page = ctx.new_page()
+        # Drive the app's interval without advancing the WASM game clock.
+        page.add_init_script("""(() => {
+            const start = window.setInterval;
+            const stop = window.clearInterval;
+            window.autosaves = new Map();
+            window.setInterval = (callback, delay, ...args) => {
+                if (delay !== 60000) return start(callback, delay, ...args);
+                const id = start(() => {}, delay);
+                autosaves.set(id, callback);
+                return id;
+            };
+            window.clearInterval = id => { autosaves.delete(id); stop(id); };
+            window.readAutosaveForTest = () => new Promise((resolve, reject) => {
+                const open = indexedDB.open('pvz-hub-offline-v1', 1);
+                open.onerror = () => reject(open.error);
+                open.onsuccess = () => {
+                    const db = open.result;
+                    if (!db.objectStoreNames.contains('pendingSaves')) {
+                        db.close();
+                        resolve(null);
+                        return;
+                    }
+                    const request = db.transaction('pendingSaves').objectStore('pendingSaves').getAll();
+                    request.onsuccess = () => {
+                        db.close();
+                        const entry = request.result[0];
+                        if (!entry) { resolve(null); return; }
+                        const bytes = Uint8Array.from(atob(entry.files['user1.dat']), char => char.charCodeAt(0));
+                        resolve({ coins: new DataView(bytes.buffer).getInt32(8, true), revision: entry.expectedRevision });
+                    };
+                    request.onerror = () => { db.close(); reject(request.error); };
+                };
+            });
+        })()""")
+        page.goto(f"{self.base_url}/play.html?saveId={save_id}")
+        self._wait_player_ready(page)
+        return ctx, page, save_id
+
+    def _start_autosave_adventure(self, page: Page) -> None:
+        self._click_canvas(page, 525, 150)
+        page.wait_for_function("Module._pvzAdapterGetState(1) === 3", timeout=30000)
+
+    def _set_board_clock(self, page: Page, mode: int, field_id: int, frames: int) -> str:
+        saved = bytearray(page.evaluate("""mode => {
+            Module._pvzAdapterSaveNow(0);
+            return Array.from(Module.FS.readFile('/saves/userdata/game1_' + mode + '.v4'));
+        }""", mode))
+        self.assertEqual(struct.unpack_from("<I", saved, 24)[0], 1)  # board base chunk
+        offset = 48  # file header, chunk header, wrapper field header, and blob size
+        end = offset + struct.unpack_from("<I", saved, 44)[0]
+        while offset < end:
+            field, length = struct.unpack_from("<II", saved, offset)
+            offset += 8
+            if field == field_id:
+                struct.pack_into("<i", saved, offset, frames)
+                break
+            offset += length
+        else:
+            self.fail(f"Missing V4 board field {field_id}")
+        struct.pack_into("<I", saved, 20, zlib.crc32(saved[24:]))
+        return base64.b64encode(saved).decode("ascii")
+
+    def test_autosave_local_interval_background_and_resume(self) -> None:
+        ctx, page, save_id = self._open_autosave_test_game()
+        self._start_autosave_adventure(page)
+        bundle_url = f"{self.base_url}/api/saves/{save_id}/bundle"
+        uploads = []
+        page.on("request", lambda req: uploads.append(req.url) if req.url == bundle_url and req.method == "PUT" else None)
+        self.assertEqual(page.evaluate("autosaves.size"), 1)
+        page.evaluate("autosaves.values().next().value()")
+        page.locator(".save-title-pill + .pvz-badge", has_text="存在未上传修改").wait_for()
+        self.assertEqual(ctx.request.get(bundle_url).json()["save"]["revision"], 1)
+
+        page.evaluate("""() => {
+            const saveNow = Module._pvzAdapterSaveNow;
+            Module._pvzAdapterSaveNow = willExit => {
+                const result = saveNow(willExit);
+                const path = '/saves/userdata/user1.dat';
+                const profile = Module.FS.readFile(path);
+                new DataView(profile.buffer).setInt32(8, 321, true);
+                Module.FS.writeFile(path, profile);
+                return result;
+            };
+            Object.defineProperty(document, 'visibilityState', {configurable: true, value: 'hidden'});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        page.wait_for_function("async () => (await readAutosaveForTest())?.coins === 321")
+        self.assertEqual(page.evaluate("autosaves.size"), 0)
+        page.evaluate("""() => {
+            delete document.visibilityState;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        self.assertEqual(page.evaluate("autosaves.size"), 1)
+        self.assertEqual(uploads, [])
+        page.reload()
+        page.wait_for_url(f"{self.base_url}/")
+        page.locator(".save-card", has_text="自动存档测试").get_by_role("button", name="加载游戏").click()
+        page.get_by_role("button", name="继续使用本地未上传进度").click()
+        self._wait_player_ready(page)
+        self.assertTrue(page.evaluate("Module.FS.analyzePath('/saves/userdata/game1_0.v4').exists"))
+        self.assertEqual(page.evaluate("""() => new DataView(
+            Module.FS.readFile('/saves/userdata/user1.dat').buffer
+        ).getInt32(8, true)"""), 321)
+        self._start_autosave_adventure(page)
+        self.assertEqual(ctx.request.get(bundle_url).json()["save"]["revision"], 1)
+        self.assertEqual(uploads, [])
+
+    def test_autosave_real_wasm_settlement(self) -> None:
+        ctx, page, save_id = self._open_autosave_test_game()
+        bundle_url = f"{self.base_url}/api/saves/{save_id}/bundle"
+        self._start_autosave_adventure(page)
+        # Prime the real engine's win fade-out in a V4 board fixture. The engine will
+        # load it normally, complete the countdown, write the profile, and clear the board.
+        initial = ctx.request.get(bundle_url).json()
+        initial["files"]["game1_0.v4"] = self._set_board_clock(page, 0, 55, 90)  # fade-out counter
+        seeded = ctx.request.put(bundle_url, data={
+            "expectedRevision": 1,
+            "lastActiveMode": "adventure",
+            "files": initial["files"],
+        })
+        self.assertTrue(seeded.ok, seeded.text())
+        page.reload()
+        self._wait_player_ready(page)
+        with page.expect_response(lambda res: res.url == bundle_url and res.request.method == "PUT") as uploaded:
+            self._start_autosave_adventure(page)
+            page.wait_for_function("Module._pvzAdapterGetState(7) > 0")
+            self.assertEqual(page.evaluate("Module._pvzAdapterSaveNow(0)"), 2)
+            page.locator("#canvas").focus()
+            page.keyboard.press("Enter")
+        self.assertTrue(uploaded.value.ok, uploaded.value.text())
+        cloud = ctx.request.get(bundle_url).json()
+        self.assertEqual(cloud["save"]["revision"], 3)
+        self.assertEqual(struct.unpack_from("<i", base64.b64decode(cloud["files"]["user1.dat"]), 4)[0], 2)
+        self.assertNotIn("game1_0.v4", cloud["files"])
+        other = self._new_context()
+        logged_in = other.request.post(f"{self.base_url}/api/auth/login", data={
+            "username": self._testMethodName.removeprefix("test_")[:24], "password": "pass1234",
+        })
+        self.assertTrue(logged_in.ok, logged_in.text())
+        other_page = other.new_page()
+        other_page.goto(f"{self.base_url}/play.html?saveId={save_id}")
+        self._wait_player_ready(other_page)
+        self.assertEqual(other_page.evaluate("Module._pvzAdapterGetState(3)"), 2)
+
+    def test_autosave_survival_intermediate_stage_stays_local(self) -> None:
+        ctx, page, save_id = self._open_autosave_test_game("full_unlock")
+        bundle_url = f"{self.base_url}/api/saves/{save_id}/bundle"
+
+        def open_survival():
+            self._click_canvas(page, 540, 395)
+            page.wait_for_function("Module._pvzAdapterGetState(1) === 7")
+            self._click_canvas(page, 90, 170)
+            page.wait_for_function("Module._pvzAdapterGetState(0) === 1")
+
+        open_survival()
+        page.wait_for_timeout(8000 if self.use_swiftshader else 5500)
+        for col, row in [(col, 0) for col in range(8)] + [(0, 1), (1, 1)]:
+            self._click_canvas(page, 46 + col * 53, 148 + row * 70)
+            page.wait_for_timeout(250)
+        self._click_canvas(page, 230, 565)
+        for _ in range(35):
+            if page.evaluate("Module._pvzAdapterGetState(1)") == 3:
+                break
+            self._click_canvas(page, 305, 368)
+            page.wait_for_timeout(400)
+        self.assertEqual(page.evaluate("Module._pvzAdapterGetState(1)"), 3)
+
+        initial = ctx.request.get(bundle_url).json()
+        initial["files"]["game1_1.v4"] = self._set_board_clock(page, 1, 56, 45)  # next stage counter
+        seeded = ctx.request.put(bundle_url, data={"expectedRevision": 1, "files": initial["files"]})
+        self.assertTrue(seeded.ok, seeded.text())
+        page.reload()
+        self._wait_player_ready(page)
+        uploads = []
+        page.on("request", lambda req: uploads.append(req.url) if req.url == bundle_url and req.method == "PUT" else None)
+        open_survival()
+        page.locator("#canvas").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("Module._pvzAdapterGetState(4) === 1")
+        self.assertEqual(ctx.request.get(bundle_url).json()["save"]["revision"], 2)
+        self.assertEqual(uploads, [])
+
+    def test_autosave_slow_acknowledgement_and_manual_exit(self) -> None:
+        ctx, page, save_id = self._open_autosave_test_game()
+        bundle_url = f"{self.base_url}/api/saves/{save_id}/bundle"
+        self._start_autosave_adventure(page)
+        requests = []
+        page.route(bundle_url, lambda route: requests.append(route) if route.request.method == "PUT" else route.continue_())
+        page.evaluate("Module._pvzAdapterSaveNow(0); Module.onLevelSettled()")
+        page.locator(".save-title-pill + .pvz-badge", has_text="正在同步").wait_for()
+        self.assertEqual(len(requests), 1)
+
+        # A newer mid-level snapshot and a duplicate notification arrive during the first PUT.
+        page.evaluate("""() => {
+            Module.onLevelSettled();
+            const saveNow = Module._pvzAdapterSaveNow;
+            Module._pvzAdapterSaveNow = willExit => {
+                const result = saveNow(willExit);
+                const path = '/saves/userdata/user1.dat';
+                const profile = Module.FS.readFile(path);
+                new DataView(profile.buffer).setInt32(8, willExit ? 457 : 456, true);
+                Module.FS.writeFile(path, profile);
+                return result;
+            };
+            autosaves.values().next().value();
+        }""")
+        page.wait_for_function("async () => (await readAutosaveForTest())?.coins === 456")
+        self.assertEqual(len(requests), 1)
+        requests[0].continue_()
+        page.locator(".save-title-pill + .pvz-badge", has_text="存在未上传修改").wait_for()
+        self.assertEqual(page.evaluate("readAutosaveForTest()"), {"coins": 456, "revision": 2})
+        self.assertEqual(ctx.request.get(bundle_url).json()["save"]["revision"], 2)
+
+        page.evaluate("Module.onLevelSettled()")
+        page.locator(".save-title-pill + .pvz-badge", has_text="正在同步").wait_for()
+        self.assertEqual(len(requests), 2)
+        settings = self._open_player_settings(page)
+        settings.get_by_role("button", name="保存并返回大厅").click()
+        self._confirm_pvz_modal(page, "确认保存并返回")
+        self.assertEqual(len(requests), 2)
+        with page.expect_request(lambda req: req.url == bundle_url and req.method == "PUT") as manual:
+            requests[1].continue_()
+        self.assertEqual(manual.value.post_data_json["expectedRevision"], 3)
+        page.wait_for_timeout(100)
+        self.assertEqual(len(requests), 3)
+        requests[2].continue_()
+        page.wait_for_url(f"{self.base_url}/")
+        cloud = ctx.request.get(bundle_url).json()
+        self.assertEqual(struct.unpack_from("<i", base64.b64decode(cloud["files"]["user1.dat"]), 8)[0], 457)
+
+    def test_autosave_retries_settlement_once_and_surfaces_conflict(self) -> None:
+        ctx, page, save_id = self._open_autosave_test_game()
+        bundle_url = f"{self.base_url}/api/saves/{save_id}/bundle"
+        self._start_autosave_adventure(page)
+        failed_puts = []
+
+        def abort_put(route):
+            if route.request.method == "PUT":
+                failed_puts.append(route.request)
+                route.abort()
+            else:
+                route.continue_()
+
+        page.route(bundle_url, abort_put)
+        with page.expect_event("requestfailed", predicate=lambda req: req.url == bundle_url):
+            page.evaluate("Module._pvzAdapterSaveNow(0); Module.onLevelSettled()")
+        pending = page.locator(".save-title-pill + .pvz-badge", has_text="存在未上传修改")
+        pending.wait_for()
+        with page.expect_event("requestfailed", predicate=lambda req: req.url == bundle_url):
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+        pending.wait_for()
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        self.assertEqual(len(failed_puts), 2)
+        page.unroute(bundle_url)
+
+        remote = ctx.request.get(bundle_url).json()
+        profile = bytearray(base64.b64decode(remote["files"]["user1.dat"]))
+        struct.pack_into("<i", profile, 8, 777)
+        remote["files"]["user1.dat"] = base64.b64encode(profile).decode("ascii")
+        self.assertTrue(ctx.request.put(bundle_url, data={
+            "expectedRevision": 1, "files": remote["files"],
+        }).ok)
+        page.evaluate("Module._pvzAdapterSaveNow(0); Module.onLevelSettled()")
+        dialog = page.get_by_role("dialog").filter(has_text="检测到云端存档冲突")
+        dialog.wait_for()
+        dialog.get_by_role("button", name="保留双方").click()
+        page.wait_for_url(lambda url: "/play.html?saveId=" in url and save_id not in url)
+        saves = ctx.request.get(f"{self.base_url}/api/saves").json()["saves"]
+        self.assertEqual(len(saves), 2)
 
     def test_seed_shortcuts_on_live_sandbox_board(self) -> None:
         page = self._new_context().new_page()

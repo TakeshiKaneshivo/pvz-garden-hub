@@ -203,11 +203,13 @@ export const api = {
       lastActiveMode?: string | null;
       forceOverwrite?: boolean;
       files: Record<string, string>;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<PutBundleResult> {
     return request(`/api/saves/${encodeURIComponent(saveId)}/bundle`, {
       method: 'PUT',
       body: JSON.stringify(body),
+      signal,
     });
   },
 
