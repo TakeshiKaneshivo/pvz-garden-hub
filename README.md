@@ -16,7 +16,7 @@ PvZ Garden Hub is an unofficial browser version of the original *Plants vs. Zomb
 - **Two starting modes** — Play as a guest or create an account save with **From Zero** for normal progression or **Full Unlock** for immediate access to plants and modes.
 - **Endless leaderboards** — Compare records across seven Endless modes and submit scores from your cloud saves.
 - **Practice sandbox** — Jump to a level and adjust sun or game speed in a separate practice session.
-- **English and Simplified Chinese** — Switch the lobby and in-game language on desktop or mobile.
+- **English and Simplified Chinese** — Switch the lobby and in-game language on desktop or mobile. In-game Simplified Chinese textures and some localization patches come from Steam Community guides. [View localization sources](./docs/third-party.md#simplified-chinese-localization)
 
 ## Tech stack
 
