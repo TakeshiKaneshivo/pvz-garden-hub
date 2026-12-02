@@ -25,29 +25,32 @@ PvZ Garden Hub 是《植物大战僵尸》一代年度版（GOTY）的非官方�
 <table>
   <tr>
     <td width="50%" align="center">
+      <a href="./docs/screenshots/login.webp"><img src="./docs/screenshots/login.webp" width="100%" alt="登录界面，附有游客试玩和沙盒练习入口"></a><br>
+      登录页
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/cloud-saves.webp"><img src="./docs/screenshots/cloud-saves.webp" width="100%" alt="两份已同步的云存档，分别为从零开始和全解锁"></a><br>
+      存档页
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/game-loading.webp"><img src="./docs/screenshots/game-loading.webp" width="100%" alt="显示引擎启动进度的游戏加载界面"></a><br>
+      游戏加载页
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/endless-leaderboard.webp"><img src="./docs/screenshots/endless-leaderboard.webp" width="100%" alt="无尽排行榜，显示模式筛选与一条排名成绩"></a><br>
+      无尽排行榜
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <a href="./docs/screenshots/game-menu.webp"><img src="./docs/screenshots/game-menu.webp" width="100%" alt="经典主菜单，显示冒险、迷你游戏、益智和生存模式"></a><br>
       游戏主菜单
     </td>
     <td width="50%" align="center">
       <a href="./docs/screenshots/zomboss-gameplay.webp"><img src="./docs/screenshots/zomboss-gameplay.webp" width="100%" alt="植物在屋顶与僵王博士交战"></a><br>
       僵王博士的复仇
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="33%" align="center">
-      <a href="./docs/screenshots/login.webp"><img src="./docs/screenshots/login.webp" width="100%" alt="登录界面，附有游客试玩和沙盒练习入口"></a><br>
-      登录页
-    </td>
-    <td width="33%" align="center">
-      <a href="./docs/screenshots/game-loading.webp"><img src="./docs/screenshots/game-loading.webp" width="100%" alt="显示引擎启动进度的游戏加载界面"></a><br>
-      游戏加载页
-    </td>
-    <td width="33%" align="center">
-      <a href="./docs/screenshots/endless-leaderboard.webp"><img src="./docs/screenshots/endless-leaderboard.webp" width="100%" alt="无尽排行榜，显示模式筛选与一条排名成绩"></a><br>
-      无尽排行榜
     </td>
   </tr>
 </table>

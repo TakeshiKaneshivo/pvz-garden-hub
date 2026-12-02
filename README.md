@@ -25,29 +25,32 @@ PvZ Garden Hub is an unofficial browser version of the original *Plants vs. Zomb
 <table>
   <tr>
     <td width="50%" align="center">
+      <a href="./docs/screenshots/login.webp"><img src="./docs/screenshots/login.webp" width="100%" alt="Login screen with guest play and sandbox links"></a><br>
+      Login page
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/cloud-saves.webp"><img src="./docs/screenshots/cloud-saves.webp" width="100%" alt="Two synced cloud saves, From Zero and Full Unlock"></a><br>
+      Cloud saves
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/game-loading.webp"><img src="./docs/screenshots/game-loading.webp" width="100%" alt="Game loading screen with engine startup progress"></a><br>
+      Game loading screen
+    </td>
+    <td width="50%" align="center">
+      <a href="./docs/screenshots/endless-leaderboard.webp"><img src="./docs/screenshots/endless-leaderboard.webp" width="100%" alt="Endless leaderboard with mode filters and a ranked score"></a><br>
+      Endless leader&shy;board
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <a href="./docs/screenshots/game-menu.webp"><img src="./docs/screenshots/game-menu.webp" width="100%" alt="Classic game menu with Adventure, Mini-Games, Puzzle, and Survival"></a><br>
       Game main menu
     </td>
     <td width="50%" align="center">
       <a href="./docs/screenshots/zomboss-gameplay.webp"><img src="./docs/screenshots/zomboss-gameplay.webp" width="100%" alt="Plants battle Dr. Zomboss on the rooftop"></a><br>
       Dr. Zomboss's Revenge
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="33%" align="center">
-      <a href="./docs/screenshots/login.webp"><img src="./docs/screenshots/login.webp" width="100%" alt="Login screen with guest play and sandbox links"></a><br>
-      Login page
-    </td>
-    <td width="33%" align="center">
-      <a href="./docs/screenshots/game-loading.webp"><img src="./docs/screenshots/game-loading.webp" width="100%" alt="Game loading screen with engine startup progress"></a><br>
-      Game loading screen
-    </td>
-    <td width="33%" align="center">
-      <a href="./docs/screenshots/endless-leaderboard.webp"><img src="./docs/screenshots/endless-leaderboard.webp" width="100%" alt="Endless leaderboard with mode filters and a ranked score"></a><br>
-      Endless leader&shy;board
     </td>
   </tr>
 </table>
