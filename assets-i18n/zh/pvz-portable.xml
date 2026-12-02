@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Properties>
+  <!-- 用户档案与主菜单对话 -->
+  <String id="NEW_USER">新用户</String>
+  <String id="RENAME_USER">重设用户名</String>
+  <String id="PLEASE_ENTER_NAME">请输入你的名字：</String>
+  <String id="ENTER_YOUR_NAME">输入你的用户名</String>
+  <String id="USER_ERROR_MESSAGE">请输入你的用户名，创建一个新的用户。&cr;用以储存你自己的最高成绩和游戏进程。</String>
+  <String id="NAME_CONFLICT">此用户名已存在</String>
+  <String id="ENTER_UNIQUE_PLAYER_NAME">你输入的用户名已被使用，请输入一个新的用户名。</String>
+  <String id="WHO_ARE_YOU">你是谁？</String>
+  <String id="CREATE_NEW_USER">（创建一个新的玩家）</String>
+  <String id="DELETE_BUTTON">删除</String>
+  <String id="RENAME_BUTTON">重命名</String>
+
+  <!-- 选项与系统对话 -->
+  <String id="OPTIONS_MUSIC_LABEL">音量：音乐</String>
+  <String id="OPTIONS_SOUNDFX">音量：音效</String>
+  <String id="OPTIONS_SOUNDFX_LABEL">音效</String>
+  <String id="OPTIONS_3D_ACCELERATION">3D加速</String>
+  <String id="OPTIONS_FULL_SCREEN">全屏幕显示</String>
+  <String id="RESTART_LABEL">重新开始</String>
+  <String id="NO_WINDOWED_MODE">无窗口模式</String>
+  <String id="INVALID_WINDOWS_MODE">只有当你的桌面在16位或32位色模式下运行，窗口模式才是有效的。&cr;&cr;如果你想要在窗口模式中运行游戏，那么你就要先退出游戏，将桌面转换为16位或32位色模式。</String>
+  <String id="NOT_SUPPORTED">不支持</String>
+  <String id="HARDWARE_ACCELERATION_NOT_SUPPORTED">此电脑无法使用硬件加速。&cr;&cr;你的显示卡无法满足此游戏的最低硬件需求。</String>
+  <String id="DIALOG_WARNING">警告</String>
+  <String id="SLOW_PERFORMANCE">你的显示卡无法完全支持此功能。&cr;&cr;如果你的游戏运行速度过慢，请取消硬件加速功能。</String>
+
+  <!-- 暂停、继续与通用按钮 -->
+  <String id="GAME_PAUSED">游戏暂停</String>
+  <String id="CLICK_TO_RESUME">点击继续游戏</String>
+  <String id="RESUME_GAME">继续游戏</String>
+  <String id="LEAVE_GAME_HEADER">离开游戏？</String>
+  <String id="LEAVE_GAME">你想要回到主菜单吗？&cr;&cr;你的游戏已储存。</String>
+  <String id="CONTINUE_GAME_HEADER">继续游戏？</String>
+  <String id="CONTINUE_GAME">你想要继续现在的游戏吗？&cr;还是开始一个新的游戏？</String>
+  <String id="CONTINUE_GAME_OR_RESTART">你想要继续现在的游戏吗？&cr;还是重新开始这一关卡？</String>
+  <String id="NEW_GAME_HEADER">新游戏？</String>
+  <String id="NEW_GAME">你确定想要开始一个新游戏吗？</String>
+  <String id="ARE_YOU_SURE">你确定吗？</String>
+  <String id="BUTTON_OK">确定</String>
+  <String id="BUTTON_CANCEL">取消</String>
+  <String id="BUTTON_YES">是</String>
+  <String id="BUTTON_NO">否</String>
+  <String id="OPEN_BROWSER">打开浏览器</String>
+  <String id="OPENING_BROWSER">正在打开浏览器</String>
+  <String id="CLICK_TO_CONTINUE">点击继续游戏</String>
+
+  <!-- 图鉴、商店、挑战页与杂项 -->
+  <String id="ALMANAC_HEADER">图鉴</String>
+  <String id="ACHIEVEMENTS_TITLE">成就</String>
+  <String id="STORE">戴夫的商店</String>
+  <String id="BUY_ITEM_HEADER">购买这一物品？</String>
+  <String id="BUY_ITEM">你确定想要购买这一物品吗？</String>
+  <String id="CANNOT_AFFORD_ITEM">你现在还无法购买这一物品。&cr;打倒更多僵尸，挣更多的钱吧！</String>
+  <String id="NOT_ENOUGH_MONEY">金币不足</String>
+  <String id="MORE_SLOTS">更多卡片槽！</String>
+  <String id="LIMBO_PAGE_BUTTON">隐藏关</String>
+
+  <!-- 成就标题与描述（对应 gAchievementList） -->
+  <String id="Home Lawn Security">庭院无忧</String>
+  <String id="Complete Adventure Mode.">完成冒险模式。</String>
+  <String id="Nobel Peas Prize">葵花宝典</String>
+  <String id="Get the golden sunflower trophy.">获得黄金向日葵奖杯。</String>
+  <String id="Better Off Dead">头脑风暴</String>
+  <String id="Get to a streak of 10 in I, Zombie Endless">在僵尸公敌无限模式中，突破第十关。</String>
+  <String id="China Shop">瓷器太厚</String>
+  <String id="Get to a streak of 15 in Vasebreaker Endless">在花瓶终结者无限模式中，突破第十五关。</String>
+  <String id="SPUDOW!">土豆泥</String>
+  <String id="Blow up a zombie using a Potato Mine.">成功用土豆地雷炸飞一个僵尸。</String>
+  <String id="Explodonator">火爆兄弟</String>
+  <String id="Take out 10 full-sized zombies with a single Cherry Bomb.">成功用一个樱桃炸弹同时炸死十个正常体型的僵尸。</String>
+  <String id="Morticulturalist">植物猎人</String>
+  <String id="Collect all 49 plants (including plants from Crazy Dave's shop).">收集所有49个植物（包括商店中出售的植物）。</String>
+  <String id="Don't Pea in the Pool">豌豆先生的假期</String>
+  <String id="Complete a daytime pool level without using pea shooters of any kind.">不使用任何一个类型的豌豆射手，完成一个白天泳池关卡。</String>
+  <String id="Roll Some Heads">五颗星</String>
+  <String id="Bowl over 5 zombies with a single Wall-Nut.">用一个坚果撞倒5个僵尸。</String>
+  <String id="Grounded">空中管制</String>
+  <String id="Defeat a normal roof level without using any catapult plants.">不使用任何一种投手植物，完成一个普通屋顶关卡。</String>
+  <String id="Zombologist">僵尸学家</String>
+  <String id="Discover the Yeti zombie.">发现雪人僵尸。</String>
+  <String id="Penny Pincher">铁公鸡</String>
+  <String id="Pick up 30 coins in a row on a single level without letting any disappear.">在单一关卡内，连续捡取30枚金币，过程中不能因有金币消失而中断。</String>
+  <String id="Sunny Days">阳光满屋</String>
+  <String id="Get 8000 sun during a single level.">在单一关卡内，收集8000太阳能量。</String>
+  <String id="Popcorn Party">爆米花派对</String>
+  <String id="Defeat 2 Gargantuars with Corn Cob missiles in a single level.">在单一关卡内，使用玉米炮弹消灭两只巨人僵尸。</String>
+  <String id="Good Morning">全日无休</String>
+  <String id="Complete a daytime level by planting only Mushrooms and Coffee Beans.">只使用蘑菇和咖啡豆，完成一个白天关卡。</String>
+  <String id="No Fungus Among Us">无菇之夜</String>
+  <String id="Complete a nighttime level without planting any Mushrooms.">不使用任何蘑菇，完成一个夜晚关卡。</String>
+  <String id="Beyond the Grave">狂热死忠</String>
+  <String id="Beat all 20 mini games.">完成所有20个迷你游戏。</String>
+  <String id="Immortal">无懈可击</String>
+  <String id="Survive 20 waves of pure zombie ferocity.">成功抵抗20波凶猛来袭的僵尸。</String>
+  <String id="Towering Wisdom">天天向上</String>
+  <String id="Grow the Tree of Wisdom to 100 feet.">将智慧树培育至100英尺。</String>
+  <String id="Mustache Mode">大胡子模式</String>
+  <String id="Enable Mustache Mode">开启大胡子模式。</String>
+</Properties>
